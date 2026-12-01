@@ -44,9 +44,7 @@ class MapRules
         if (isset($map['sql_name']) && is_string($map['sql_name']) && strlen($map['sql_name']) > 255) {
             $errors['sql_name'] = 'At most 255 characters.';
         }
-        if (isset($map['ui']) && ! is_array($map['ui'])) {
-            $errors['ui'] = 'Must be an object or null.';
-        }
+        $ui = MapUiRules::normalizeTable($map['ui'] ?? null, $map['fields'] ?? [], $map['queries'] ?? null, $errors);
 
         $access = self::normalizeAccess($map['access'] ?? null, $map['fields'] ?? [], $errors);
         $queries = MapQueryRules::normalize($map['queries'] ?? null, $map['fields'] ?? [], $errors);
@@ -88,11 +86,10 @@ class MapRules
                     $errors["$prefix.$key"] = 'Must be true or false.';
                 }
             }
-            foreach (['computed', 'ui'] as $key) {
-                if (isset($field[$key]) && ! is_array($field[$key])) {
-                    $errors["$prefix.$key"] = 'Must be an object or null.';
-                }
+            if (isset($field['computed']) && ! is_array($field['computed'])) {
+                $errors["$prefix.computed"] = 'Must be an object or null.';
             }
+            $fieldUi = MapUiRules::normalizeField($field['ui'] ?? null, $prefix, $errors);
 
             $validations = $field['validations'] ?? [];
             if (! is_array($validations) || ! array_is_list($validations)) {
@@ -130,7 +127,7 @@ class MapRules
                     'message' => $v['message'] ?? null,
                 ], fn ($value) => $value !== null), array_filter($validations, 'is_array'))),
                 'computed' => $field['computed'] ?? null,
-                'ui' => $field['ui'] ?? null,
+                'ui' => $fieldUi,
                 'position' => $i,
             ];
         }
@@ -144,7 +141,7 @@ class MapRules
             'name' => $name,
             'sql_name' => $map['sql_name'] ?? null,
             'description' => $map['description'] ?? null,
-            'ui' => $map['ui'] ?? null,
+            'ui' => $ui,
             'access' => $access,
             'queries' => $queries,
             'personal_data' => $personalData,
