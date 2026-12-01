@@ -254,6 +254,23 @@ final class MemberScope implements RowScope
     }
 
     /**
+     * First thing inside the transaction of a change to a members row: lock the list's member rows,
+     * so two changes to the same list run one after the other and the check below sees the other's result.
+     *
+     * @param  array{key: mixed, editor: bool}|null  $before  from editorSnapshot()
+     */
+    public function lockList(?array $before): void
+    {
+        if ($before === null || ! $before['editor']) {
+            return;
+        }
+        DB::table($this->membersTable)
+            ->where($this->membersKey, $before['key'])
+            ->lockForUpdate()
+            ->get();
+    }
+
+    /**
      * After a change inside its transaction: the last member with edit rights cannot leave a list
      * (deleted, demoted or moved to another list), or nobody could change it again.
      *
@@ -269,6 +286,7 @@ final class MemberScope implements RowScope
         $stillEdited = DB::table($this->membersTable)
             ->where($this->membersKey, $before['key'])
             ->where((string) $this->membersRole, $this->editValue)
+            ->lockForUpdate()
             ->exists();
         if (! $stillEdited) {
             throw new SystemException('The last member with edit rights cannot leave the list', Response::HTTP_CONFLICT);

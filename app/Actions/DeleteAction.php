@@ -47,6 +47,9 @@ class DeleteAction extends AbstractAction
                     if ($record) {
                         $editorBefore = $scope instanceof MemberScope ? $scope->editorSnapshot($record) : null;
                         DB::transaction(function () use ($record, $scope, $editorBefore): void {
+                            if ($scope instanceof MemberScope) {
+                                $scope->lockList($editorBefore);
+                            }
                             $record->delete();
                             if ($scope instanceof MemberScope) {
                                 $scope->assertKeptAnEditor($editorBefore);

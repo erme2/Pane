@@ -227,6 +227,29 @@ class MemberRolesTest extends TestCase
         $this->withCsrfToken()->deleteJson("/crud/list_members/$ownerRow")->assertStatus(Response::HTTP_CONFLICT);
     }
 
+    public function test_removing_an_editor_locks_the_list_members_before_writing_and_checks_with_a_lock(): void
+    {
+        $editorRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->editor->uuid)->value('list_member_id');
+        $this->actingAs($this->editor);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$editorRow")->assertStatus(Response::HTTP_NO_CONTENT);
+
+        $locks = array_keys(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'rol_list_members') && str_contains($sql, 'for update')));
+        $delete = array_keys(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'delete from') && str_contains($sql, 'rol_list_members')));
+        // SQLite has no FOR UPDATE; the lock shows up on MySQL/MariaDB only.
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->assertCount(2, $locks);
+            $this->assertLessThan($delete[0], $locks[0]);
+            $this->assertGreaterThan($delete[0], $locks[1]);
+        } else {
+            $this->assertNotEmpty($delete);
+        }
+    }
+
     public function test_an_editor_can_remove_a_read_member(): void
     {
         $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
