@@ -44,6 +44,8 @@ final class MemberScope implements RowScope
          * @var array{author: string, table: string, list: string, blocker: string, blocked: string}|null
          */
         private readonly ?array $hideBlocked = null,
+        /** True when the table is the members table itself (list_members), so a list can be left without an editor. */
+        private readonly bool $isMembersTable = false,
     ) {}
 
     /**
@@ -55,7 +57,7 @@ final class MemberScope implements RowScope
         return new self(
             $this->keyField, $this->keyIsPrimary, $this->membersTableHasRule, $this->membersTable,
             $this->membersKey, $this->membersUser, $this->userUuid, $this->membersRole,
-            $this->readValue, $this->editValue, $this->creatorField, true, null,
+            $this->readValue, $this->editValue, $this->creatorField, true, null, $this->isMembersTable,
         );
     }
 
@@ -230,6 +232,46 @@ final class MemberScope implements RowScope
         }
         if ((string) $data[$this->keyField] !== (string) $current && ! $this->isMemberOf($data[$this->keyField], true)) {
             throw $this->forbidden('You are not a member of that row');
+        }
+    }
+
+    /**
+     * Before a change to a members row (Pane#246): who the row names and whether it gave edit rights.
+     * Null when the rule does not apply (no role, not the members table, an administrator).
+     *
+     * @return array{key: mixed, editor: bool}|null
+     */
+    public function editorSnapshot(Model $row): ?array
+    {
+        if ($this->unrestricted || ! $this->isMembersTable || $this->membersRole === null) {
+            return null;
+        }
+
+        return [
+            'key' => $row->getAttribute($this->membersKey),
+            'editor' => (string) $row->getAttribute($this->membersRole) === $this->editValue,
+        ];
+    }
+
+    /**
+     * After a change inside its transaction: the last member with edit rights cannot leave a list
+     * (deleted, demoted or moved to another list), or nobody could change it again.
+     *
+     * @param  array{key: mixed, editor: bool}|null  $before  from editorSnapshot()
+     *
+     * @throws SystemException
+     */
+    public function assertKeptAnEditor(?array $before): void
+    {
+        if ($before === null || ! $before['editor']) {
+            return;
+        }
+        $stillEdited = DB::table($this->membersTable)
+            ->where($this->membersKey, $before['key'])
+            ->where((string) $this->membersRole, $this->editValue)
+            ->exists();
+        if (! $stillEdited) {
+            throw new SystemException('The last member with edit rights cannot leave the list', Response::HTTP_CONFLICT);
         }
     }
 

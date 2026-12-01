@@ -118,6 +118,7 @@ class AppMaps
             editValue: is_array($roleRule) ? (string) $roleRule['edit'] : null,
             creatorField: is_string($rule['creator'] ?? null) && $this->column($map, $rule['creator']) !== null ? $rule['creator'] : null,
             hideBlocked: $this->hideBlocked($subject, $map, $rule['hide_blocked'] ?? null),
+            isMembersTable: ($rule['table'] ?? '') === $subject,
         );
     }
 

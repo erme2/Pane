@@ -35,6 +35,7 @@ class SaveAction extends AbstractAction
         $mapper = $this->getMapper($subject);
 
         $scope = $this->memberScope($plot);
+        $editorBefore = null;
 
         // is it create or update?
         if ($this->isCreate($plot)) {
@@ -56,6 +57,7 @@ class SaveAction extends AbstractAction
             }
             $scope?->assertCanUpdate($plot->requestData['data'], $record?->{$scope->keyField});
             if ($scope instanceof MemberScope) {
+                $editorBefore = $scope->editorSnapshot($record);
                 $plot->requestData['data'] = $scope->withoutCreator($plot->requestData['data']);
             }
             if ($scope instanceof ReportScope && $record !== null) {
@@ -69,14 +71,19 @@ class SaveAction extends AbstractAction
         }
 
         try {
-            DB::transaction(function () use ($record, $scope, $plot): void {
+            DB::transaction(function () use ($record, $scope, $plot, $editorBefore): void {
                 $record->save();
+                if ($scope instanceof MemberScope) {
+                    $scope->assertKeptAnEditor($editorBefore);
+                }
                 // A user who starts a new row in a parent table (a new list) becomes its first member.
                 if ($scope instanceof MemberScope && $scope->keyIsPrimary && $this->isCreate($plot)) {
                     $scope->addCreator($record->getKey());
                 }
             });
             $plot->data[] = $mapper->extractFromModel($record);
+        } catch (SystemException $e) {
+            throw $e;
         } catch (\Exception $e) {
             throw new SystemException($e->getMessage());
         }

@@ -201,6 +201,40 @@ class MemberRolesTest extends TestCase
         }
     }
 
+    public function test_the_last_editor_cannot_leave_the_list(): void
+    {
+        DB::table('rol_list_members')->where('user_uuid', $this->editor->uuid)->delete();
+        $ownerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->owner->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$ownerRow")->assertStatus(Response::HTTP_CONFLICT);
+        $this->withCsrfToken()->putJson("/crud/list_members/$ownerRow", ['list_id' => $this->listId, 'user_uuid' => $this->owner->uuid, 'role' => 'read'])
+            ->assertStatus(Response::HTTP_CONFLICT);
+        $this->assertSame('edit', DB::table('rol_list_members')->where('list_member_id', $ownerRow)->value('role'));
+    }
+
+    public function test_an_editor_can_leave_when_another_editor_stays(): void
+    {
+        $editorRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->editor->uuid)->value('list_member_id');
+        $this->actingAs($this->editor);
+
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$editorRow")->assertStatus(Response::HTTP_NO_CONTENT);
+        $this->assertSame(2, DB::table('rol_list_members')->count());
+
+        // The owner is now the last editor.
+        $ownerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->owner->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$ownerRow")->assertStatus(Response::HTTP_CONFLICT);
+    }
+
+    public function test_an_editor_can_remove_a_read_member(): void
+    {
+        $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$readerRow")->assertStatus(Response::HTTP_NO_CONTENT);
+    }
+
     private function dropTables(): void
     {
         foreach (['rol_list_items', 'rol_list_members', 'rol_lists'] as $table) {
