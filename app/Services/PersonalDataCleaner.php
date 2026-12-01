@@ -83,8 +83,18 @@ class PersonalDataCleaner
     /** @param array<string, mixed> $rule */
     private function cleanTable(MapTable $map, array $rule, string $uuid): int
     {
-        $owner = $this->column($map, (string) $rule['owner']);
-        $own = fn (): Builder => $this->rows($map)->where($owner, $uuid);
+        $owners = array_map(
+            fn (string $name): string => $this->column($map, $name),
+            [(string) $rule['owner'], ...($rule['also_owners'] ?? [])],
+        );
+        $owner = $owners[0];
+        // The rows where any owner field holds the person's uuid.
+        $own = fn (): Builder => $this->rows($map)->where(function (Builder $query) use ($owners, $uuid): void {
+            $query->where($owners[0], $uuid);
+            foreach (array_slice($owners, 1) as $column) {
+                $query->orWhere($column, $uuid);
+            }
+        });
 
         switch ($rule['action']) {
             case 'delete':
@@ -107,8 +117,18 @@ class PersonalDataCleaner
 
             case 'anonymise':
                 $this->coarsen($map, $rule, $own);
+                $count = $own()->count();
+                $blanks = $this->blanks($map, $rule);
+                if ($blanks !== []) {
+                    $own()->update($blanks);
+                }
+                // Each owner field is replaced only where it holds this person's uuid: another
+                // member's uuid in a sibling owner field (the other side of a block) is kept.
+                foreach ($owners as $column) {
+                    $this->rows($map)->where($column, $uuid)->update([$column => self::PLACEHOLDER]);
+                }
 
-                return $own()->update([...$this->blanks($map, $rule), $owner => self::PLACEHOLDER]);
+                return $count;
         }
 
         throw new PersonalDataCleanupException("The map \"{$map->name}\" has an unknown personal-data action.");

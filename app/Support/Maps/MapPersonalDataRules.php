@@ -12,6 +12,10 @@ namespace App\Support\Maps;
  *   rows of each `cascade` table that point at them (`field` holds this row's primary key);
  * - `anonymise`: the rows stay and the owner becomes the fixed placeholder uuid.
  *
+ * `also_owners` lists further fields that can hold the person's uuid (a block names two
+ * members, for one). A row matches when any owner field holds it, and `delete` and
+ * `anonymise` act on every owner field. `soft_delete` takes one owner only.
+ *
  * `clear` fields are blanked (null, or empty text) and `coarsen` date fields are cut
  * to the day, on the rows that stay. The names are checked here and again, fail-closed,
  * when the cleanup runs.
@@ -22,7 +26,7 @@ class MapPersonalDataRules
 
     private const string NAME = '/\A[a-z][a-z0-9_]{0,63}\z/';
 
-    private const array KEYS = ['owner', 'action', 'deleted_at', 'clear', 'coarsen', 'cascade'];
+    private const array KEYS = ['owner', 'also_owners', 'action', 'deleted_at', 'clear', 'coarsen', 'cascade'];
 
     /**
      * @param  array<string, string>  $errors
@@ -56,11 +60,35 @@ class MapPersonalDataRules
             $normalized['owner'] = $owner;
         }
 
+        $alsoOwners = $rule['also_owners'] ?? [];
+        if (! is_array($alsoOwners) || ! array_is_list($alsoOwners)) {
+            $errors['personal_data.also_owners'] = 'Must be a list of field names.';
+        } else {
+            foreach ($alsoOwners as $name) {
+                $field = is_string($name) ? ($byName[$name] ?? null) : null;
+                if ($field === null || $name === $owner || ($field['primary'] ?? false) === true) {
+                    $errors['personal_data.also_owners'] = 'Must name fields of this table, other than the owner and the primary key.';
+                    break;
+                }
+            }
+            if (count($alsoOwners) !== count(array_unique($alsoOwners))) {
+                $errors['personal_data.also_owners'] = 'Each field may be listed once.';
+            }
+            if ($alsoOwners !== [] && ($errors['personal_data.also_owners'] ?? null) === null) {
+                $normalized['also_owners'] = $alsoOwners;
+            }
+        }
+        $owners = [$owner, ...(is_array($alsoOwners) ? $alsoOwners : [])];
+
         $action = $rule['action'] ?? null;
         if (! in_array($action, self::ACTIONS, true)) {
             $errors['personal_data.action'] = 'One of: '.implode(', ', self::ACTIONS).'.';
         } else {
             $normalized['action'] = $action;
+        }
+
+        if ($alsoOwners !== [] && $action === 'soft_delete') {
+            $errors['personal_data.also_owners'] = '"also_owners" does not go with "soft_delete": it takes one owner.';
         }
 
         if ($action === 'soft_delete') {
@@ -83,8 +111,8 @@ class MapPersonalDataRules
             }
             foreach ($names as $name) {
                 $field = is_string($name) ? ($byName[$name] ?? null) : null;
-                if ($field === null || $name === $owner || ($field['primary'] ?? false) === true) {
-                    $errors["personal_data.$key"] = 'Must name fields of this table, other than the owner and the primary key.';
+                if ($field === null || in_array($name, $owners, true) || ($field['primary'] ?? false) === true) {
+                    $errors["personal_data.$key"] = 'Must name fields of this table, other than the owners and the primary key.';
                 } elseif ($key === 'clear' && ! self::canBeBlanked($field)) {
                     $errors["personal_data.$key"] = "\"$name\" must be nullable or a string or text field.";
                 } elseif ($key === 'coarsen' && ($field['type'] ?? null) !== 'date') {

@@ -22,12 +22,13 @@ When a user is anonymised (`DELETE /api/v1/users/{user_id}`, see [Anonymising a 
 | --- | --- |
 | `owner` | Required. The field that holds the person's **user uuid**. Rows are matched where it equals the anonymised user's `uuid`. |
 | `action` | Required. `delete`: the person's rows are deleted. `soft_delete`: the rows are marked deleted in `deleted_at`. `anonymise`: the rows stay and the owner becomes the placeholder uuid. |
+| `also_owners` | Optional list of further fields that hold the person's uuid (a block names two members). A row matches when any owner field holds it. `delete` and `anonymise` act on every owner field; `soft_delete` takes one owner only. Each listed field is a field of the table, other than the owner and the primary key, and is listed once. For `anonymise`, the uuid is replaced only in the fields that hold it, so another member's uuid in a sibling field stays. |
 | `deleted_at` | `soft_delete` only, required: a nullable date field of the table. Rows already deleted keep their date. |
 | `cascade` | `soft_delete` only. A list of `{ "table", "field", "deleted_at" }`: the rows of that mapped table whose `field` holds the key of a row being soft deleted are marked deleted in its own `deleted_at` field (a shared list's items go with the list). |
 | `clear` | Fields blanked on the rows that stay: `null` when the field is nullable, otherwise an empty string. Only nullable, string or text fields. Not with `delete`. |
 | `coarsen` | Date fields cut to the day (`00:00:00`) on the rows that stay. Not with `delete`. |
 
-The owner and primary key can't be cleared or coarsened. The rule is checked when the map is saved (`app:install` or the maps API) and again, fail-closed, when the cleanup runs. The section is server-side: the public map read doesn't show it.
+The owners and primary key can't be cleared or coarsened. The rule is checked when the map is saved (`app:install` or the maps API) and again, fail-closed, when the cleanup runs. The section is server-side: the public map read doesn't show it.
 
 Rows that stay carry one fixed placeholder, `00000000-0000-0000-0000-000000000000`, instead of the person's uuid, in every table, so they can't be grouped back to one person.
 

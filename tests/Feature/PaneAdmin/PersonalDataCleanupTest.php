@@ -31,6 +31,8 @@ class PersonalDataCleanupTest extends TestCase
 
     private const string NONE = '00000000-0000-0000-0000-000000000000';
 
+    private const string THIRD = '33333333-3333-4333-8333-333333333333';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -187,6 +189,31 @@ class PersonalDataCleanupTest extends TestCase
         $this->assertSame('deleted', $this->cleaner()->clean($this->user())['posthog']);
     }
 
+    public function test_blocks_are_removed_on_both_sides_and_other_blocks_stay(): void
+    {
+        $this->seedRows();
+
+        $this->cleaner()->clean($this->user());
+
+        // The outgoing (1) and incoming (2) blocks of the person are gone; the block between two others (3) stays.
+        $this->assertSame([3], DB::table('fixt_blocks')->pluck('id')->all());
+        $this->assertSame(self::THIRD, DB::table('fixt_blocks')->where('id', 3)->value('blocked_membership_id'));
+    }
+
+    public function test_an_anonymised_pair_keeps_the_other_members_uuid(): void
+    {
+        $this->seedRows();
+
+        $this->cleaner()->clean($this->user());
+
+        // The person's uuid is replaced in both owner fields; the other member's uuid stays where it is,
+        // and the cleared note goes with the row. A row between two other people is untouched.
+        $rows = DB::table('fixt_pairs')->orderBy('id')->get();
+        $this->assertSame([self::NONE, self::OTHER, null], [$rows[0]->a_membership_id, $rows[0]->b_membership_id, $rows[0]->note]);
+        $this->assertSame([self::OTHER, self::NONE, null], [$rows[1]->a_membership_id, $rows[1]->b_membership_id, $rows[1]->note]);
+        $this->assertSame([self::OTHER, self::THIRD, 'other'], [$rows[2]->a_membership_id, $rows[2]->b_membership_id, $rows[2]->note]);
+    }
+
     public function test_the_map_rule_is_checked_when_a_map_is_saved(): void
     {
         $fields = [
@@ -208,6 +235,12 @@ class PersonalDataCleanupTest extends TestCase
             'cannot coarsen a string' => ['owner' => 'owner_id', 'action' => 'anonymise', 'coarsen' => ['note']],
             'nothing to clear when deleting' => ['owner' => 'owner_id', 'action' => 'delete', 'clear' => ['note']],
             'bad cascade' => ['owner' => 'owner_id', 'action' => 'soft_delete', 'deleted_at' => 'seen_at', 'cascade' => [['table' => 'x']]],
+            'also_owners with soft delete' => ['owner' => 'owner_id', 'action' => 'soft_delete', 'deleted_at' => 'seen_at', 'also_owners' => ['note']],
+            'also_owners naming the owner' => ['owner' => 'owner_id', 'action' => 'delete', 'also_owners' => ['owner_id']],
+            'also_owners naming the primary key' => ['owner' => 'owner_id', 'action' => 'delete', 'also_owners' => ['id']],
+            'also_owners not a field' => ['owner' => 'owner_id', 'action' => 'delete', 'also_owners' => ['nope']],
+            'also_owners listed twice' => ['owner' => 'owner_id', 'action' => 'delete', 'also_owners' => ['note', 'note']],
+            'clearing an also_owners field' => ['owner' => 'owner_id', 'action' => 'anonymise', 'also_owners' => ['note'], 'clear' => ['note']],
         ];
 
         foreach ($bad as $label => $rule) {
@@ -224,6 +257,8 @@ class PersonalDataCleanupTest extends TestCase
             'cascade' => [['table' => 'children', 'field' => 'thing_id', 'deleted_at' => 'deleted_at']],
         ]]);
         $this->assertSame('soft_delete', $good['personal_data']['action']);
+        $both = MapRules::normalizeTable(['name' => 'things', 'fields' => $fields, 'personal_data' => ['owner' => 'owner_id', 'action' => 'delete', 'also_owners' => ['note']]]);
+        $this->assertSame(['note'], $both['personal_data']['also_owners']);
         $this->assertNull(MapRules::normalizeTable(['name' => 'things', 'fields' => $fields])['personal_data']);
     }
 
@@ -252,7 +287,7 @@ class PersonalDataCleanupTest extends TestCase
     private function snapshot(): array
     {
         $all = [];
-        foreach (['fixt_lists', 'fixt_list_members', 'fixt_list_items', 'fixt_price_reports', 'fixt_preferences'] as $table) {
+        foreach (['fixt_lists', 'fixt_list_members', 'fixt_list_items', 'fixt_price_reports', 'fixt_preferences', 'fixt_blocks', 'fixt_pairs'] as $table) {
             $all[$table] = DB::table($table)->orderBy('id')->get()->map(fn ($row): array => (array) $row)->all();
         }
 
@@ -283,6 +318,16 @@ class PersonalDataCleanupTest extends TestCase
         DB::table('fixt_preferences')->insert([
             ['id' => 1, 'membership_id' => self::ME, 'item_text' => 'oat milk'],
             ['id' => 2, 'membership_id' => self::OTHER, 'item_text' => 'tea'],
+        ]);
+        DB::table('fixt_blocks')->insert([
+            ['id' => 1, 'list_id' => 1, 'blocker_membership_id' => self::ME, 'blocked_membership_id' => self::OTHER],
+            ['id' => 2, 'list_id' => 1, 'blocker_membership_id' => self::OTHER, 'blocked_membership_id' => self::ME],
+            ['id' => 3, 'list_id' => 1, 'blocker_membership_id' => self::OTHER, 'blocked_membership_id' => self::THIRD],
+        ]);
+        DB::table('fixt_pairs')->insert([
+            ['id' => 1, 'a_membership_id' => self::ME, 'b_membership_id' => self::OTHER, 'note' => 'mine'],
+            ['id' => 2, 'a_membership_id' => self::OTHER, 'b_membership_id' => self::ME, 'note' => 'theirs'],
+            ['id' => 3, 'a_membership_id' => self::OTHER, 'b_membership_id' => self::THIRD, 'note' => 'other'],
         ]);
     }
 
@@ -317,6 +362,18 @@ class PersonalDataCleanupTest extends TestCase
             $table->unsignedBigInteger('id')->primary();
             $table->string('membership_id', 36);
             $table->string('item_text');
+        });
+        Schema::create('fixt_blocks', function (Blueprint $table): void {
+            $table->unsignedBigInteger('id')->primary();
+            $table->unsignedBigInteger('list_id');
+            $table->string('blocker_membership_id', 36);
+            $table->string('blocked_membership_id', 36);
+        });
+        Schema::create('fixt_pairs', function (Blueprint $table): void {
+            $table->unsignedBigInteger('id')->primary();
+            $table->string('a_membership_id', 36);
+            $table->string('b_membership_id', 36);
+            $table->string('note')->nullable();
         });
     }
 
@@ -362,6 +419,18 @@ class PersonalDataCleanupTest extends TestCase
                 ['name' => 'membership_id', 'type' => 'string'],
                 ['name' => 'item_text', 'type' => 'string'],
             ], 'personal_data' => ['owner' => 'membership_id', 'action' => 'delete']],
+            ['name' => 'blocks', 'sql_name' => 'fixt_blocks', 'fields' => [
+                $id,
+                ['name' => 'list_id', 'type' => 'number'],
+                ['name' => 'blocker_membership_id', 'type' => 'string'],
+                ['name' => 'blocked_membership_id', 'type' => 'string'],
+            ], 'personal_data' => ['owner' => 'blocker_membership_id', 'also_owners' => ['blocked_membership_id'], 'action' => 'delete']],
+            ['name' => 'pairs', 'sql_name' => 'fixt_pairs', 'fields' => [
+                $id,
+                ['name' => 'a_membership_id', 'type' => 'string'],
+                ['name' => 'b_membership_id', 'type' => 'string'],
+                ['name' => 'note', 'type' => 'string', 'nullable' => true],
+            ], 'personal_data' => ['owner' => 'a_membership_id', 'also_owners' => ['b_membership_id'], 'action' => 'anonymise', 'clear' => ['note']]],
         ];
         foreach ($maps as $map) {
             $store->saveTable('install', $map, 'test');
@@ -370,13 +439,13 @@ class PersonalDataCleanupTest extends TestCase
 
     private function dropFixtures(): void
     {
-        foreach (['fixt_lists', 'fixt_list_members', 'fixt_list_items', 'fixt_price_reports', 'fixt_preferences'] as $table) {
+        foreach (['fixt_lists', 'fixt_list_members', 'fixt_list_items', 'fixt_price_reports', 'fixt_preferences', 'fixt_blocks', 'fixt_pairs'] as $table) {
             Schema::dropIfExists($table);
         }
         $source = MapSource::query()->where('name', 'install')->first();
-        if ($source !== null && MapTable::query()->where('map_source_id', $source->map_source_id)->whereIn('name', ['lists', 'list_members', 'list_items', 'price_reports', 'preferences'])->exists()) {
+        if ($source !== null && MapTable::query()->where('map_source_id', $source->map_source_id)->whereIn('name', ['lists', 'list_members', 'list_items', 'price_reports', 'preferences', 'blocks', 'pairs'])->exists()) {
             $ids = MapTable::query()->where('map_source_id', $source->map_source_id)
-                ->whereIn('name', ['lists', 'list_members', 'list_items', 'price_reports', 'preferences'])
+                ->whereIn('name', ['lists', 'list_members', 'list_items', 'price_reports', 'preferences', 'blocks', 'pairs'])
                 ->pluck('map_table_id');
             MapVersion::query()->where('subject_type', MapVersion::SUBJECT_TABLE)->whereIn('subject_id', $ids)->delete();
             MapField::query()->whereIn('map_table_id', $ids)->delete();
