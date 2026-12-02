@@ -44,6 +44,8 @@ final class MemberScope implements RowScope
          * @var array{author: string, table: string, list: string, blocker: string, blocked: string}|null
          */
         private readonly ?array $hideBlocked = null,
+        /** True when the table is the members table itself (list_members), so a list can be left without an editor. */
+        private readonly bool $isMembersTable = false,
     ) {}
 
     /**
@@ -55,7 +57,7 @@ final class MemberScope implements RowScope
         return new self(
             $this->keyField, $this->keyIsPrimary, $this->membersTableHasRule, $this->membersTable,
             $this->membersKey, $this->membersUser, $this->userUuid, $this->membersRole,
-            $this->readValue, $this->editValue, $this->creatorField, true, null,
+            $this->readValue, $this->editValue, $this->creatorField, true, null, $this->isMembersTable,
         );
     }
 
@@ -230,6 +232,93 @@ final class MemberScope implements RowScope
         }
         if ((string) $data[$this->keyField] !== (string) $current && ! $this->isMemberOf($data[$this->keyField], true)) {
             throw $this->forbidden('You are not a member of that row');
+        }
+    }
+
+    /**
+     * Before a change to a members row (Pane#246): who the row names and whether it gave edit rights.
+     * Null when the rule does not apply (no role, not the members table, an administrator).
+     *
+     * @return array{key: mixed, editor: bool, id: mixed, idName: string}|null
+     */
+    public function editorSnapshot(Model $row): ?array
+    {
+        if ($this->unrestricted || ! $this->isMembersTable || $this->membersRole === null) {
+            return null;
+        }
+
+        return [
+            'key' => $row->getAttribute($this->membersKey),
+            'editor' => (string) $row->getAttribute($this->membersRole) === $this->editValue,
+            'id' => $row->getKey(),
+            'idName' => $row->getKeyName(),
+        ];
+    }
+
+    /**
+     * First thing inside the transaction of a change to a members row: lock the list's member rows,
+     * so two changes to the same list run one after the other and the check below sees the other's result.
+     * The row is then read again under the lock: the snapshot taken before the transaction can be stale
+     * (a member promoted to editor in the meantime), so the returned snapshot is the one to check against.
+     *
+     * @param  array{key: mixed, editor: bool, id: mixed, idName: string}|null  $before  from editorSnapshot()
+     * @return array{key: mixed, editor: bool, id: mixed, idName: string}|null
+     */
+    public function lockList(?array $before): ?array
+    {
+        if ($before === null) {
+            return null;
+        }
+        // The row may have moved to another list since the snapshot: lock the list it is in, then lock the row
+        // itself and check it is still in the list that was locked. Once the row is locked it cannot move again.
+        $locked = $before['key'];
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            DB::table($this->membersTable)
+                ->where($this->membersKey, $locked)
+                ->lockForUpdate()
+                ->get();
+            $fresh = DB::table($this->membersTable)
+                ->where($before['idName'], $before['id'])
+                ->lockForUpdate()
+                ->first();
+            if ($fresh === null) {
+                return $before;
+            }
+            $current = $fresh->{$this->membersKey};
+            if ((string) $current === (string) $locked) {
+                return [
+                    'key' => $current,
+                    'editor' => (string) $fresh->{(string) $this->membersRole} === $this->editValue,
+                    'id' => $before['id'],
+                    'idName' => $before['idName'],
+                ];
+            }
+            $locked = $current;
+        }
+
+        throw new SystemException('The membership keeps changing, try again', Response::HTTP_CONFLICT);
+    }
+
+    /**
+     * After a change inside its transaction: the last member with edit rights cannot leave a list
+     * (deleted, demoted or moved to another list), or nobody could change it again.
+     *
+     * @param  array{key: mixed, editor: bool, id: mixed, idName: string}|null  $before  from lockList()
+     *
+     * @throws SystemException
+     */
+    public function assertKeptAnEditor(?array $before): void
+    {
+        if ($before === null || ! $before['editor']) {
+            return;
+        }
+        $stillEdited = DB::table($this->membersTable)
+            ->where($this->membersKey, $before['key'])
+            ->where((string) $this->membersRole, $this->editValue)
+            ->lockForUpdate()
+            ->exists();
+        if (! $stillEdited) {
+            throw new SystemException('The last member with edit rights cannot leave the list', Response::HTTP_CONFLICT);
         }
     }
 

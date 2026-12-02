@@ -6,8 +6,10 @@ use App\Exceptions\SystemException;
 use App\Exceptions\ValidationException;
 use App\Helpers\ActionHelper;
 use App\Stories\StoryPlot;
+use App\Support\Maps\MemberScope;
 use App\Support\Maps\ReportScope;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class DeleteAction extends AbstractAction
@@ -43,7 +45,16 @@ class DeleteAction extends AbstractAction
                         throw $scope->forbidden();
                     }
                     if ($record) {
-                        $record->delete();
+                        $editorBefore = $scope instanceof MemberScope ? $scope->editorSnapshot($record) : null;
+                        DB::transaction(function () use ($record, $scope, &$editorBefore): void {
+                            if ($scope instanceof MemberScope) {
+                                $editorBefore = $scope->lockList($editorBefore);
+                            }
+                            $record->delete();
+                            if ($scope instanceof MemberScope) {
+                                $scope->assertKeptAnEditor($editorBefore);
+                            }
+                        });
                         $plot->setStatus(Response::HTTP_NO_CONTENT);
                     } else {
                         $plot->setStatus(Response::HTTP_NOT_FOUND);

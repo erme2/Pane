@@ -201,6 +201,109 @@ class MemberRolesTest extends TestCase
         }
     }
 
+    public function test_the_last_editor_cannot_leave_the_list(): void
+    {
+        DB::table('rol_list_members')->where('user_uuid', $this->editor->uuid)->delete();
+        $ownerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->owner->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$ownerRow")->assertStatus(Response::HTTP_CONFLICT);
+        $this->withCsrfToken()->putJson("/crud/list_members/$ownerRow", ['list_id' => $this->listId, 'user_uuid' => $this->owner->uuid, 'role' => 'read'])
+            ->assertStatus(Response::HTTP_CONFLICT);
+        $this->assertSame('edit', DB::table('rol_list_members')->where('list_member_id', $ownerRow)->value('role'));
+    }
+
+    public function test_an_editor_can_leave_when_another_editor_stays(): void
+    {
+        $editorRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->editor->uuid)->value('list_member_id');
+        $this->actingAs($this->editor);
+
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$editorRow")->assertStatus(Response::HTTP_NO_CONTENT);
+        $this->assertSame(2, DB::table('rol_list_members')->count());
+
+        // The owner is now the last editor.
+        $ownerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->owner->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$ownerRow")->assertStatus(Response::HTTP_CONFLICT);
+    }
+
+    public function test_removing_an_editor_locks_the_list_members_before_writing_and_checks_with_a_lock(): void
+    {
+        $editorRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->editor->uuid)->value('list_member_id');
+        $this->actingAs($this->editor);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$editorRow")->assertStatus(Response::HTTP_NO_CONTENT);
+
+        $locks = array_keys(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'rol_list_members') && str_contains($sql, 'for update')));
+        $delete = array_keys(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'delete from') && str_contains($sql, 'rol_list_members')));
+        // SQLite has no FOR UPDATE; the lock shows up on MySQL/MariaDB only.
+        if (DB::getDriverName() !== 'sqlite') {
+            // The list's member rows, then the target row (both before the write), then the post-write editor check.
+            $this->assertCount(3, $locks);
+            $this->assertLessThan($delete[0], $locks[0]);
+            $this->assertLessThan($delete[0], $locks[1]);
+            $this->assertGreaterThan($delete[0], $locks[2]);
+        } else {
+            $this->assertNotEmpty($delete);
+        }
+    }
+
+    public function test_a_member_promoted_after_the_snapshot_is_still_checked_as_the_last_editor(): void
+    {
+        $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+
+        // Right after the row is read (the snapshot says "read only"), other requests commit:
+        // the reader becomes the sole editor (the owner is demoted). The delete must see that under the lock and refuse.
+        $done = false;
+        DB::listen(function ($query) use (&$done, $readerRow): void {
+            if ($done || ! str_starts_with(strtolower($query->sql), 'select') || ! str_contains($query->sql, 'rol_list_members') || ! in_array($readerRow, $query->bindings)) {
+                return;
+            }
+            $done = true;
+            DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->update(['role' => 'edit']);
+            DB::table('rol_list_members')->whereIn('user_uuid', [$this->owner->uuid, $this->editor->uuid])->update(['role' => 'read']);
+        });
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$readerRow")->assertStatus(Response::HTTP_CONFLICT);
+
+        $this->assertTrue($done);
+        $this->assertSame(1, DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->count());
+    }
+
+    public function test_a_member_moved_to_another_list_after_the_snapshot_is_checked_against_that_list(): void
+    {
+        $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
+        $otherList = DB::table('rol_lists')->insertGetId(['title' => 'Other']);
+        $this->actingAs($this->owner);
+
+        // Right after the row is read as a read member of the first list, it moves to another list
+        // and becomes that list's only editor. The delete must lock that list, see this and refuse.
+        $done = false;
+        DB::listen(function ($query) use (&$done, $readerRow, $otherList): void {
+            if ($done || ! str_starts_with(strtolower($query->sql), 'select') || ! str_contains($query->sql, 'rol_list_members') || ! in_array($readerRow, $query->bindings)) {
+                return;
+            }
+            $done = true;
+            DB::table('rol_list_members')->where('list_member_id', $readerRow)->update(['list_id' => $otherList, 'role' => 'edit']);
+        });
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$readerRow")->assertStatus(Response::HTTP_CONFLICT);
+
+        $this->assertTrue($done);
+        $this->assertSame(1, DB::table('rol_list_members')->where('list_member_id', $readerRow)->count());
+    }
+
+    public function test_an_editor_can_remove_a_read_member(): void
+    {
+        $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$readerRow")->assertStatus(Response::HTTP_NO_CONTENT);
+    }
+
     private function dropTables(): void
     {
         foreach (['rol_list_items', 'rol_list_members', 'rol_lists'] as $table) {
