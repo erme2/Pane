@@ -269,21 +269,34 @@ final class MemberScope implements RowScope
         if ($before === null) {
             return null;
         }
-        DB::table($this->membersTable)
-            ->where($this->membersKey, $before['key'])
-            ->lockForUpdate()
-            ->get();
-        $fresh = DB::table($this->membersTable)->where($before['idName'], $before['id'])->first();
-        if ($fresh === null) {
-            return $before;
+        // The row may have moved to another list since the snapshot: lock the list it is in, then lock the row
+        // itself and check it is still in the list that was locked. Once the row is locked it cannot move again.
+        $locked = $before['key'];
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            DB::table($this->membersTable)
+                ->where($this->membersKey, $locked)
+                ->lockForUpdate()
+                ->get();
+            $fresh = DB::table($this->membersTable)
+                ->where($before['idName'], $before['id'])
+                ->lockForUpdate()
+                ->first();
+            if ($fresh === null) {
+                return $before;
+            }
+            $current = $fresh->{$this->membersKey};
+            if ((string) $current === (string) $locked) {
+                return [
+                    'key' => $current,
+                    'editor' => (string) $fresh->{(string) $this->membersRole} === $this->editValue,
+                    'id' => $before['id'],
+                    'idName' => $before['idName'],
+                ];
+            }
+            $locked = $current;
         }
 
-        return [
-            'key' => $fresh->{$this->membersKey},
-            'editor' => (string) $fresh->{(string) $this->membersRole} === $this->editValue,
-            'id' => $before['id'],
-            'idName' => $before['idName'],
-        ];
+        throw new SystemException('The membership keeps changing, try again', Response::HTTP_CONFLICT);
     }
 
     /**

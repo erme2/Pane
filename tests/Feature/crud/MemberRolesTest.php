@@ -272,6 +272,28 @@ class MemberRolesTest extends TestCase
         $this->assertSame(1, DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->count());
     }
 
+    public function test_a_member_moved_to_another_list_after_the_snapshot_is_checked_against_that_list(): void
+    {
+        $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
+        $otherList = DB::table('rol_lists')->insertGetId(['title' => 'Other']);
+        $this->actingAs($this->owner);
+
+        // Right after the row is read as a read member of the first list, it moves to another list
+        // and becomes that list's only editor. The delete must lock that list, see this and refuse.
+        $done = false;
+        DB::listen(function ($query) use (&$done, $readerRow, $otherList): void {
+            if ($done || ! str_starts_with(strtolower($query->sql), 'select') || ! str_contains($query->sql, 'rol_list_members') || ! in_array($readerRow, $query->bindings)) {
+                return;
+            }
+            $done = true;
+            DB::table('rol_list_members')->where('list_member_id', $readerRow)->update(['list_id' => $otherList, 'role' => 'edit']);
+        });
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$readerRow")->assertStatus(Response::HTTP_CONFLICT);
+
+        $this->assertTrue($done);
+        $this->assertSame(1, DB::table('rol_list_members')->where('list_member_id', $readerRow)->count());
+    }
+
     public function test_an_editor_can_remove_a_read_member(): void
     {
         $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
