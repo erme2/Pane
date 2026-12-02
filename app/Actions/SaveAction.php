@@ -71,9 +71,9 @@ class SaveAction extends AbstractAction
         }
 
         try {
-            DB::transaction(function () use ($record, $scope, $plot, $editorBefore): void {
+            DB::transaction(function () use ($record, $scope, $plot, &$editorBefore): void {
                 if ($scope instanceof MemberScope) {
-                    $scope->lockList($editorBefore);
+                    $editorBefore = $scope->lockList($editorBefore);
                 }
                 $record->save();
                 if ($scope instanceof MemberScope) {

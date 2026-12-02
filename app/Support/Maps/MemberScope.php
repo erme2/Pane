@@ -239,7 +239,7 @@ final class MemberScope implements RowScope
      * Before a change to a members row (Pane#246): who the row names and whether it gave edit rights.
      * Null when the rule does not apply (no role, not the members table, an administrator).
      *
-     * @return array{key: mixed, editor: bool}|null
+     * @return array{key: mixed, editor: bool, id: mixed, idName: string}|null
      */
     public function editorSnapshot(Model $row): ?array
     {
@@ -250,31 +250,47 @@ final class MemberScope implements RowScope
         return [
             'key' => $row->getAttribute($this->membersKey),
             'editor' => (string) $row->getAttribute($this->membersRole) === $this->editValue,
+            'id' => $row->getKey(),
+            'idName' => $row->getKeyName(),
         ];
     }
 
     /**
      * First thing inside the transaction of a change to a members row: lock the list's member rows,
      * so two changes to the same list run one after the other and the check below sees the other's result.
+     * The row is then read again under the lock: the snapshot taken before the transaction can be stale
+     * (a member promoted to editor in the meantime), so the returned snapshot is the one to check against.
      *
-     * @param  array{key: mixed, editor: bool}|null  $before  from editorSnapshot()
+     * @param  array{key: mixed, editor: bool, id: mixed, idName: string}|null  $before  from editorSnapshot()
+     * @return array{key: mixed, editor: bool, id: mixed, idName: string}|null
      */
-    public function lockList(?array $before): void
+    public function lockList(?array $before): ?array
     {
-        if ($before === null || ! $before['editor']) {
-            return;
+        if ($before === null) {
+            return null;
         }
         DB::table($this->membersTable)
             ->where($this->membersKey, $before['key'])
             ->lockForUpdate()
             ->get();
+        $fresh = DB::table($this->membersTable)->where($before['idName'], $before['id'])->first();
+        if ($fresh === null) {
+            return $before;
+        }
+
+        return [
+            'key' => $fresh->{$this->membersKey},
+            'editor' => (string) $fresh->{(string) $this->membersRole} === $this->editValue,
+            'id' => $before['id'],
+            'idName' => $before['idName'],
+        ];
     }
 
     /**
      * After a change inside its transaction: the last member with edit rights cannot leave a list
      * (deleted, demoted or moved to another list), or nobody could change it again.
      *
-     * @param  array{key: mixed, editor: bool}|null  $before  from editorSnapshot()
+     * @param  array{key: mixed, editor: bool, id: mixed, idName: string}|null  $before  from lockList()
      *
      * @throws SystemException
      */

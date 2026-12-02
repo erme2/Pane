@@ -250,6 +250,28 @@ class MemberRolesTest extends TestCase
         }
     }
 
+    public function test_a_member_promoted_after_the_snapshot_is_still_checked_as_the_last_editor(): void
+    {
+        $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
+        $this->actingAs($this->owner);
+
+        // Right after the row is read (the snapshot says "read only"), other requests commit:
+        // the reader becomes the sole editor (the owner is demoted). The delete must see that under the lock and refuse.
+        $done = false;
+        DB::listen(function ($query) use (&$done, $readerRow): void {
+            if ($done || ! str_starts_with(strtolower($query->sql), 'select') || ! str_contains($query->sql, 'rol_list_members') || ! in_array($readerRow, $query->bindings)) {
+                return;
+            }
+            $done = true;
+            DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->update(['role' => 'edit']);
+            DB::table('rol_list_members')->whereIn('user_uuid', [$this->owner->uuid, $this->editor->uuid])->update(['role' => 'read']);
+        });
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$readerRow")->assertStatus(Response::HTTP_CONFLICT);
+
+        $this->assertTrue($done);
+        $this->assertSame(1, DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->count());
+    }
+
     public function test_an_editor_can_remove_a_read_member(): void
     {
         $readerRow = (int) DB::table('rol_list_members')->where('user_uuid', $this->reader->uuid)->value('list_member_id');
