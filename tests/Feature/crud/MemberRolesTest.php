@@ -242,9 +242,11 @@ class MemberRolesTest extends TestCase
         $delete = array_keys(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'delete from') && str_contains($sql, 'rol_list_members')));
         // SQLite has no FOR UPDATE; the lock shows up on MySQL/MariaDB only.
         if (DB::getDriverName() !== 'sqlite') {
-            $this->assertCount(2, $locks);
+            // The list's member rows, then the target row (both before the write), then the post-write editor check.
+            $this->assertCount(3, $locks);
             $this->assertLessThan($delete[0], $locks[0]);
-            $this->assertGreaterThan($delete[0], $locks[1]);
+            $this->assertLessThan($delete[0], $locks[1]);
+            $this->assertGreaterThan($delete[0], $locks[2]);
         } else {
             $this->assertNotEmpty($delete);
         }
