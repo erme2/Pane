@@ -9,6 +9,19 @@ Pane uses `.env.example` as the template for local and deployed environment file
 - `APP_KEY` is the Laravel encryption key. Keep it blank in committed templates and generate a real value for every local, CI, staging, and production environment.
 - `APP_DEBUG` must be `false` in production. Pane fails closed when production debug is enabled.
 
+### Production fails closed
+
+With `APP_ENV=production`, Pane refuses to boot and names every problem (never a secret value) when any of these holds:
+
+- `APP_KEY` is missing or still a placeholder.
+- `WORKOS_API_KEY`, `WORKOS_CLIENT_ID` or `WORKOS_REDIRECT_URI` is missing or a placeholder (`sk_`, `client_`), or the redirect URI is not https.
+- `APP_DEBUG` is on.
+- `SESSION_SECURE_COOKIE` is not `true`, the session cookie is not HTTP only, or `SameSite` is not `lax` or `strict` (the CSRF cookie uses the same settings).
+- `FRONTEND_URL`, `LATTE_REDIRECT_URIS` or `PANE_EXTRA_FRONTEND_ORIGINS` has a missing, invalid or non-https entry.
+- `MAIL_MAILER` is `log` or `array`, or is `smtp` without `MAIL_HOST` or with `MAIL_ENCRYPTION` other than `tls` or `ssl`.
+
+Other environments (`local`, `testing`, staging) are unchanged by these checks. Tooling that boots the app in production mode (for example `composer analyse`) needs a complete environment; CI copies `.env.testing` to `.env` first.
+
 ## Trusted Frontends
 
 Pane trusts the frontends listed in its environment, and nothing else. There is no application table and no API to manage them: change the env to add or remove one.
