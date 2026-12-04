@@ -82,13 +82,15 @@ jobs:
         # production configuration guard. The real production environment is validated at runtime and by the preflight.
         env:
           APP_ENV: local
-        run:composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader --classmap-authoritative
+        run: composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader --classmap-authoritative
 
       - name: Prepare deploy workspace
         run: echo "PANE_ENV_FILE=$RUNNER_TEMP/pane-production.env" >> "$GITHUB_ENV"
 
       - name: Prepare release metadata
         env:
+          # Build-only environment: no .env exists here, so release:cache must not boot under the production guard.
+          APP_ENV: local
           RELEASE_VERSION_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '' }}
         run: |
           set -euo pipefail
