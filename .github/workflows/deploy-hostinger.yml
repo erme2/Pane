@@ -78,7 +78,11 @@ jobs:
           restore-keys: ${{ runner.os }}-composer-prod-
 
       - name: Install production dependencies
-        run: composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader --classmap-authoritative
+        # Build-only environment: with no .env, Composer's package:discover would default to production and trip the
+        # production configuration guard. The real production environment is validated at runtime and by the preflight.
+        env:
+          APP_ENV: local
+        run:composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader --classmap-authoritative
 
       - name: Prepare deploy workspace
         run: echo "PANE_ENV_FILE=$RUNNER_TEMP/pane-production.env" >> "$GITHUB_ENV"

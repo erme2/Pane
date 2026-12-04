@@ -48,6 +48,8 @@ class AppServiceProviderTest extends TestCase
             'cross-site cookies' => [['session.same_site' => 'none'], 'SameSite'],
             'missing front-end origin' => [['services.latte.frontend_url' => ''], 'FRONTEND_URL must be a valid https URL'],
             'plain http front-end origin' => [['services.latte.frontend_url' => 'http://localhost:5173'], 'FRONTEND_URL must be a valid https URL'],
+            'extra front-end origin with a path' => [['services.latte.extra_frontend_origins' => 'https://extra.example.com/path'], 'PANE_EXTRA_FRONTEND_ORIGINS'],
+            'extra front-end origin with a query' => [['services.latte.extra_frontend_origins' => 'https://extra.example.com?x=1|https://extra.example.com/auth/callback'], 'PANE_EXTRA_FRONTEND_ORIGINS'],
             'bad extra front-end origin' => [['services.latte.extra_frontend_origins' => 'https://ok.example.com;http://evil.example.com'], 'PANE_EXTRA_FRONTEND_ORIGINS'],
             'bad latte redirect uri' => [['services.latte.redirect_uris' => 'https://latte.example.com/auth/callback,not-a-url'], 'LATTE_REDIRECT_URIS'],
             'log mailer' => [['mail.default' => 'log'], 'MAIL_MAILER must be a real mailer'],

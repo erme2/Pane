@@ -78,12 +78,16 @@ final class ProductionConfigGuard
         foreach (self::entries($config->get('services.latte.extra_frontend_origins'), ';') as $entry) {
             $parts = explode('|', $entry, 2);
 
-            foreach ([$parts[0], ...self::entries($parts[1] ?? '', ',')] as $url) {
-                if (! self::isHttpsUrl($url)) {
-                    $problems[] = 'PANE_EXTRA_FRONTEND_ORIGINS has an invalid or non-https entry.';
+            $valid = self::isHttpsOrigin($parts[0]);
 
-                    break 2;
-                }
+            foreach (self::entries($parts[1] ?? '', ',') as $url) {
+                $valid = $valid && self::isHttpsUrl($url);
+            }
+
+            if (! $valid) {
+                $problems[] = 'PANE_EXTRA_FRONTEND_ORIGINS has an invalid or non-https entry.';
+
+                break;
             }
         }
 
@@ -128,6 +132,13 @@ final class ProductionConfigGuard
         return is_string($value)
             && str_starts_with(strtolower(trim($value)), 'https://')
             && LatteApplicationConfig::normalizeRedirectUri($value) !== null;
+    }
+
+    /** Same parser the runtime uses for frontend origins, so a value the guard accepts is never silently dropped. */
+    private static function isHttpsOrigin(string $value): bool
+    {
+        return str_starts_with(strtolower(trim($value)), 'https://')
+            && LatteApplicationConfig::normalizeOrigin($value) !== null;
     }
 
     /**
