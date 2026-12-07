@@ -73,6 +73,15 @@ Prefer the narrowest suite that proves the behavior:
 - Keep new tests deterministic: use `.env.testing`, avoid external services by default, and prefer Laravel fakes or HTTP fakes for integrations.
 - When adding a new documentation or environment contract, add a small unit test that checks the document remains linked from `README.md` and mentions the operational command or setting people need.
 
+## Shared Contract Fixtures
+
+`tests/Fixtures/contract/*.json` hold the exact shape of the v1 exchanges Latte and Sweegly depend on: login intent, callback, session (`mode: latte`, user with role), CSRF cookie, and the error envelope (`code`, `message`, `request_id`) for 401, 400, 403 and 404. They carry no organization, membership or managed-database fields.
+
+Each fixture has a `request` (documentation for the front ends) and a `response`. Fixed values are literal; values that change per call are placeholders: `<uuid>`, `<string>`, `<url>`, `<int>`, `<bool>`, `<list>`. Every key must be present and no extra key is allowed.
+
+- Pane checks them in `tests/Feature/ContractFixturesTest.php` through `Tests\Support\ContractFixture`: it calls the real endpoint and compares the whole JSON body with the fixture. Adding, renaming or removing a field fails that test until the fixture is updated.
+- The front ends read the same files (from a Pane checkout or a copy pinned to a Pane commit) and assert that their mocks and parsers accept every fixture response. Updating a fixture in Pane then fails their tests until they follow. Wiring the front-end side is tracked in the front-end repositories.
+
 ## Real-Database Integration Tests
 
 `tests/Feature/Maps/Integration` runs the Pane#164 table move (one `RENAME TABLE`, data and foreign keys kept) on a real MySQL or MariaDB server.
