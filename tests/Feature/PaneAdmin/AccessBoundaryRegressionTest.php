@@ -193,7 +193,7 @@ class AccessBoundaryRegressionTest extends TestCase
         $user = $this->makePaneUser(User::STANDARD_USER_TYPE_ID);
         $this->withCsrfToken()->actingAs($user);
 
-        $this->withV1ApplicationSession()
+        $response = $this->withV1ApplicationSession()
             ->withSession(['workos_session_id' => 'session_123'])
             ->withHeader('Origin', 'https://latte.test')
             ->deleteJson('/api/v1/session')
@@ -204,6 +204,10 @@ class AccessBoundaryRegressionTest extends TestCase
             ->withHeader('Origin', 'https://latte.test')
             ->getJson('/api/v1/session')
             ->assertUnauthorized();
+
+        $event = AuditEvent::query()->where('action', 'auth.logout')->where('request_id', $response->headers->get('X-Request-Id'))->sole();
+        $this->assertSame($user->getKey(), $event->real_actor_user_id);
+        $this->assertSame('session', $event->metadata['session_kind']);
     }
 
     /**
