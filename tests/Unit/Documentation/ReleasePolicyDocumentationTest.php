@@ -38,7 +38,12 @@ class ReleasePolicyDocumentationTest extends TestCase
         self::assertIsString($template);
         self::assertStringContainsString('## 6. No Secret or Cross-User Data Leak', $gate);
         self::assertStringContainsString('No data from another user in responses', $gate);
-        self::assertStringContainsString('docs/release-gate.md', $template);
+        // The template is copied into PR bodies, where relative links do not resolve.
+        self::assertStringContainsString(
+            '(https://github.com/erme2/Pane/blob/main/docs/release-gate.md#6-no-secret-or-cross-user-data-leak)',
+            $template,
+        );
+        self::assertStringNotContainsString('](../docs/release-gate.md', $template);
         self::assertStringContainsString('section 6', $template);
 
         $tests = [
