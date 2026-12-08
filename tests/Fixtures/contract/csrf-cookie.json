@@ -1,0 +1,4 @@
+{
+    "request": {"method": "POST", "path": "/api/v1/csrf-cookie"},
+    "response": {"status": 204}
+}

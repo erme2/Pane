@@ -1,0 +1,6 @@
+{
+    "request": {"method": "DELETE", "path": "/api/v1/session/devices/<uuid>", "csrf_token": "missing"},
+    "response": {
+        "error": {"code": "csrf_failed", "message": "CSRF validation failed.", "request_id": "<uuid>"}
+    }
+}
