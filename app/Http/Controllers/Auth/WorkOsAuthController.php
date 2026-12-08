@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\ApplicationRegistration;
+use App\Models\AuditEvent;
 use App\Models\DeviceToken;
 use App\Models\User;
 use App\Services\ApplicationRegistryService;
+use App\Services\AuditEventService;
 use App\Services\DeviceTokenService;
 use App\Services\PaneAdminLifecycleService;
 use App\Services\UserInvitationService;
@@ -43,6 +45,7 @@ class WorkOsAuthController extends Controller
         private readonly UserInvitationService $userInvitations,
         private readonly ApplicationRegistryService $applications,
         private readonly DeviceTokenService $deviceTokens,
+        private readonly AuditEventService $audit,
     ) {}
 
     public function loginUrl(Request $request): JsonResponse
@@ -81,6 +84,7 @@ class WorkOsAuthController extends Controller
             $requestId = $this->requestId($request);
 
             $this->deviceTokens->revoke($device);
+            $this->recordLogout($request, $device->user_id, $requestId, 'native');
 
             return response()->json([
                 'data' => ['logout_url' => $logoutUrl],
@@ -108,10 +112,13 @@ class WorkOsAuthController extends Controller
         $logoutUrl = $this->workOs->logoutUrl($workOsSessionId, $application);
         $requestId = $this->requestId($request);
 
+        $userId = Auth::guard()->id();
+
         Auth::guard()->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        $this->recordLogout($request, is_int($userId) ? $userId : null, $requestId, 'session');
 
         return response()->json([
             'data' => [
@@ -121,6 +128,20 @@ class WorkOsAuthController extends Controller
                 'request_id' => $requestId,
             ],
         ])->header('X-Request-Id', $requestId);
+    }
+
+    /** Audits the end of a session; `$kind` says whether a cookie session or a native device was revoked. */
+    private function recordLogout(Request $request, int|string|null $userId, string $requestId, string $kind): void
+    {
+        $user = $userId === null ? null : User::query()->find($userId);
+
+        $this->audit->record('auth.logout', AuditEvent::OUTCOME_SUCCESS, [
+            'real_actor' => $user,
+            'effective_user' => $user,
+            'resource_ids' => ['user_id' => $userId],
+            'request_id' => $requestId,
+            'metadata' => ['session_kind' => $kind],
+        ]);
     }
 
     private function loginIntentResponse(Request $request, bool $versioned): JsonResponse
