@@ -1,0 +1,35 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/v1/auth/callback",
+        "body": {"code": "<string>", "state": "<string>"}
+    },
+    "response": {
+        "data": {
+            "mode": "latte",
+            "user": {
+                "id": "<uuid>",
+                "type": "user",
+                "attributes": {
+                    "email": "<string>",
+                    "name": "<string>",
+                    "role": "user",
+                    "terms_version": null,
+                    "terms_accepted_at": null
+                }
+            },
+            "application": {
+                "id": "<uuid>",
+                "type": "application",
+                "attributes": {
+                    "kind": "latte",
+                    "name": "<string>",
+                    "trusted_origin": "<url>",
+                    "redirect_uris": "<list>",
+                    "status": "active"
+                }
+            }
+        },
+        "meta": {"request_id": "<uuid>"}
+    }
+}

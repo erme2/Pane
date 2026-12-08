@@ -1,0 +1,5 @@
+{
+    "response": {
+        "error": {"code": "authentication_required", "message": "Authentication is required.", "request_id": "<uuid>"}
+    }
+}

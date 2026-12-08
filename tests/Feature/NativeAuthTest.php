@@ -315,6 +315,10 @@ class NativeAuthTest extends TestCase
         $this->assertSame([$second['device_id']], DeviceToken::query()->pluck('device_id')->all());
         $this->withHeaders(['Authorization' => 'Bearer '.$first['access_token']])->getJson('/api/v1/session')->assertUnauthorized();
         $this->withHeaders(['Authorization' => 'Bearer '.$second['access_token']])->getJson('/api/v1/session')->assertOk();
+
+        $event = AuditEvent::query()->where('action', 'auth.logout')->where('request_id', $response->headers->get('X-Request-Id'))->sole();
+        $this->assertSame('native', $event->metadata['session_kind']);
+        $this->assertNotNull($event->real_actor_user_id);
     }
 
     public function test_a_member_lists_and_revokes_only_their_own_devices(): void
