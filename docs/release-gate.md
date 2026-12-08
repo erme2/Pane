@@ -79,6 +79,33 @@ commits). Never paste secret values into the release notes, tickets or logs.
   versions reported by `GET /api/v1/release` and `/latte-release.json` match the
   release pair in the notes.
 
+## 6. No Secret or Cross-User Data Leak
+
+Each item names the automated test that covers it or the manual check to run.
+Organizations were removed, so there are no cross-organization items: the
+checks are about secrets and about one user seeing another user's data.
+
+- [ ] No secrets or tokens in audit events: `php artisan test --filter AuditEventServiceTest`
+  (`test_records_actor_context_resource_metadata_and_redacts_sensitive_values`
+  proves password, token, SQL and certificate values are stored as `[redacted]`).
+- [ ] No secrets in committed environment templates or the Docker build
+  context: `php artisan test --filter EnvironmentSecretContractTest`.
+- [ ] No secrets or tokens in responses: manual check. Call `GET /api/v1/session`
+  and `GET /api/v1/release` on the release candidate and confirm neither body
+  contains an access token, refresh token, API key, `APP_KEY` or password.
+  Device tokens are only returned by the sign-in exchange and refresh.
+- [ ] No secrets in logs and jobs: manual check. Read the last day of
+  `storage/logs/laravel.log` and the `messages:send` summary on the release
+  candidate and confirm no token, password or invitation link appears.
+- [ ] No secrets in backups: manual check. The backup holds the database only;
+  the `.env` file and `storage/logs` are not part of it.
+- [ ] No data from another user in responses:
+  `php artisan test --filter NativeAuthTest`
+  (`test_a_member_lists_and_revokes_only_their_own_devices`) and
+  `php artisan test --filter UserInvitationApiTest` for invitation access.
+  Manual check: sign in as two different members and confirm neither sees the
+  other's lists, devices or invitations.
+
 ## Required Production Environment
 
 ### Pane (`.env` on the host, from the protected GitHub Environment secret)

@@ -27,4 +27,35 @@ class ReleasePolicyDocumentationTest extends TestCase
         self::assertStringContainsString('bash/release-tag.sh', $doc);
         self::assertStringContainsString('Starting a new minor or major version stays a manual step.', $doc);
     }
+
+    public function test_release_gate_has_a_data_leak_checklist_that_the_pr_template_references(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $gate = file_get_contents($root.'/docs/release-gate.md');
+        $template = file_get_contents($root.'/.github/pull_request_template.md');
+
+        self::assertIsString($gate);
+        self::assertIsString($template);
+        self::assertStringContainsString('## 6. No Secret or Cross-User Data Leak', $gate);
+        self::assertStringContainsString('No data from another user in responses', $gate);
+        // The template is copied into PR bodies, where relative links do not resolve.
+        self::assertStringContainsString(
+            '(https://github.com/erme2/Pane/blob/main/docs/release-gate.md#6-no-secret-or-cross-user-data-leak)',
+            $template,
+        );
+        self::assertStringNotContainsString('](../docs/release-gate.md', $template);
+        self::assertStringContainsString('section 6', $template);
+
+        $tests = [
+            'AuditEventServiceTest' => 'tests/Feature/Audit/AuditEventServiceTest.php',
+            'EnvironmentSecretContractTest' => 'tests/Unit/Security/EnvironmentSecretContractTest.php',
+            'NativeAuthTest' => 'tests/Feature/NativeAuthTest.php',
+            'UserInvitationApiTest' => 'tests/Feature/PaneAdmin/UserInvitationApiTest.php',
+        ];
+
+        foreach ($tests as $name => $path) {
+            self::assertStringContainsString($name, $gate);
+            self::assertFileExists($root.'/'.$path);
+        }
+    }
 }
