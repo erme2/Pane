@@ -119,8 +119,9 @@ the release notes say the older pair is the compatible one.
 - Pane `GET /api/v1/release` reports the expected version and commit.
 - Pane `/` and `/docs/openapi.json` respond; `GET /api/v1/session` answers with
   JSON (`401` signed out).
-- Pane `GET /status` (Basic auth with `PANE_STATUS_PASSWORD`) is healthy and
-  `data.messages.worker` is `ok`.
+- Pane `GET /status` (Basic auth with `PANE_STATUS_PASSWORD`) answers `200` with
+  `status` `OK`. It does not report the mail worker: check the log for a recent
+  `messages:send finished` line (see [Operator Guide](operations.md#4-incident-safe-diagnostics)).
 - Latte `/latte-release.json` reports the expected version, and `/latte-config.json`
   points at the right Pane.
 - In a browser: sign in through Latte, reload, sign out.
