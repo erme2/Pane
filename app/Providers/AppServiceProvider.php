@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Support\Maps\TablePrefixes;
+use App\Support\ProductionConfigGuard;
 use App\Support\SessionCookieConfig;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
@@ -14,11 +15,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        if (
-            $this->app['config']->get('app.env') === 'production'
-            && $this->app['config']->get('app.debug') === true
-        ) {
-            throw new RuntimeException('Unsafe production configuration: APP_DEBUG must be false when APP_ENV is production.');
+        if ($this->app['config']->get('app.env') === 'production') {
+            $problems = ProductionConfigGuard::problems($this->app['config']);
+
+            if ($problems !== []) {
+                throw new RuntimeException('Unsafe production configuration: '.implode(' ', $problems));
+            }
         }
 
         if (

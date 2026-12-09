@@ -36,6 +36,9 @@ jobs:
           restore-keys: ${{ runner.os }}-composer-
 
       - name: Install dependencies
+        # No .env yet: without this, package:discover defaults to production and trips the production config guard.
+        env:
+          APP_ENV: testing
         run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
 
       # Fails the PR when a locked package has a known security advisory.
@@ -110,6 +113,9 @@ jobs:
           restore-keys: ${{ runner.os }}-composer-
 
       - name: Install dependencies
+        # No .env yet: without this, package:discover defaults to production and trips the production config guard.
+        env:
+          APP_ENV: testing
         run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
 
       - name: Prepare test environment
