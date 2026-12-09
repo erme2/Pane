@@ -39,6 +39,19 @@ class OperatorGuideDocumentationTest extends TestCase
         self::assertStringNotContainsString('data.messages.worker', $rollback);
     }
 
+    public function test_operator_guide_marks_only_the_deploy_smoke_checks_as_automatic(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $guide = (string) file_get_contents($root.'/docs/operations.md');
+
+        // The four automatic rows are exactly what erme2/deploy's deploy-pane.yml smoke check requests.
+        self::assertStringContainsString('runs the first four automatically', $guide);
+        self::assertStringContainsString('| `GET /api/v1/session` and `GET /api/v1/installation/pane-admin-invitations` with', $guide);
+        // The maps endpoint is not part of the deploy smoke check, so it must be marked manual.
+        self::assertStringContainsString('| `GET /api/v1/maps` with `Accept: application/json` (manual: the deploy does not call it) |', $guide);
+        self::assertStringNotContainsString('`GET /api/v1/session` and `GET /api/v1/maps`', $guide);
+    }
+
     public function test_operator_guide_links_resolve_to_existing_files(): void
     {
         $root = dirname(__DIR__, 3);

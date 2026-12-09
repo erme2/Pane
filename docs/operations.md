@@ -72,15 +72,17 @@ database (see [Bash Scripts](bash.md)). Never point them at a real installation.
 
 ## 3. Health Checks
 
-The deploy workflows run the first four automatically and fail the deploy when
-one fails. Run the same checks by hand after a rollback or a restore:
+The deploy workflow (`erme2/deploy`) runs the first four automatically and fails
+the deploy when one fails. The rest are manual. Run all of them by hand after a
+rollback or a restore:
 
 | Check | Expected |
 | --- | --- |
 | `GET /` | the API documentation page (Swagger UI) |
 | `GET /docs/openapi.json` | JSON with `"openapi": "3.1.0"` |
 | `GET /api/v1/release` | `data.type` is `release` and `data.attributes.version` is the deployed version (the commit and ref are in the same attributes) |
-| `GET /api/v1/session` and `GET /api/v1/maps` with `Accept: application/json` | `401` while signed out (`erme2/deploy` checks the first and `GET /api/v1/installation/pane-admin-invitations`) |
+| `GET /api/v1/session` and `GET /api/v1/installation/pane-admin-invitations` with `Accept: application/json` | `401` while signed out |
+| `GET /api/v1/maps` with `Accept: application/json` (manual: the deploy does not call it) | `401` while signed out |
 | `GET /status` with Basic auth (`pane` and `PANE_STATUS_PASSWORD`) | `200` with `status` `OK`; `503` means the password is not configured, `401` a wrong one |
 | Browser | sign in through Latte, reload, sign out |
 
