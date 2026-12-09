@@ -40,7 +40,12 @@ versions, commits and pass/fail results, never `.env` contents.
 7. **Mail worker.** Add one cron job running `php artisan schedule:run` every
    minute (it runs the `messages:send` queue worker, see
    [Email](hostinger.md#email)).
-8. **Verify.** Run the [health checks](#3-health-checks) and sign in through Latte.
+8. **First administrator.** On the server, run
+   `php artisan pane:bootstrap-admin <email> --name="<name>"` before the first
+   sign-in. Pane is invite-only: an unknown WorkOS user is rejected with
+   `membership_required`. Sign in later with the same email. See
+   [WorkOS and Latte Auth](workos-latte-auth.md#bootstrap-the-first-administrator).
+9. **Verify.** Run the [health checks](#3-health-checks) and sign in through Latte.
 
 ## 2. Upgrade
 
@@ -124,9 +129,10 @@ Rules while reading logs:
   preflight (key names and pass/fail only).
 - Keep `APP_DEBUG=false`. Never turn it on in production to read an error: the
   page would print the environment.
-- Keep `LOG_LEVEL` at `warning` or above on a deployed installation (the default
-  in `.env.example` is `debug`, for local work); debug logging can hold request
-  details.
+- Set `LOG_LEVEL=info` on a deployed installation, not `debug` (the default in
+  `.env.example`, for local work): debug logging can hold request details. Do
+  not go above `info`: the `messages:send finished` worker heartbeat in the
+  health checks is logged at info level and would disappear.
 - Do not copy `storage/` or the log into a ticket or chat. Quote the exception
   class, the message and the time.
 - If a secret did show up anywhere, follow
