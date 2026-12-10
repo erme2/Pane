@@ -119,7 +119,28 @@ class AppMaps
             creatorField: is_string($rule['creator'] ?? null) && $this->column($map, $rule['creator']) !== null ? $rule['creator'] : null,
             hideBlocked: $this->hideBlocked($subject, $map, $rule['hide_blocked'] ?? null),
             isMembersTable: ($rule['table'] ?? '') === $subject,
+            displayName: $this->displayName($subject, $members, $membersUser, $rule['display_name'] ?? null, ($rule['table'] ?? '') === $subject),
         );
+    }
+
+    /**
+     * The `display_name` option of a members rule on the members table itself (Pane#260): the key a read adds
+     * to each row with the member's display name. Ignored on any other table.
+     *
+     * @return array{key: string, user: string}|null
+     *
+     * @throws SystemException
+     */
+    private function displayName(string $subject, MapTable $members, MapField $user, mixed $key, bool $isMembersTable): ?array
+    {
+        if ($key === null || ! $isMembersTable) {
+            return null;
+        }
+        if (! is_string($key) || $key === '' || $this->column($members, $key) !== null) {
+            throw $this->misconfigured($subject, 'its display_name key is empty or is already a field');
+        }
+
+        return ['key' => $key, 'user' => $user->name];
     }
 
     /**

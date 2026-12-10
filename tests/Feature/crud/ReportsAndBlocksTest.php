@@ -7,6 +7,7 @@ use App\Models\Maps\MapTable;
 use App\Models\Maps\MapVersion;
 use App\Models\User;
 use App\Services\MapStore;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -87,9 +88,9 @@ class ReportsAndBlocksTest extends TestCase
 
         $members = ['table' => 'members', 'members_key' => 'list_id', 'members_user' => 'membership_id'];
         config(['pane_access.tables' => [
-            'members' => ['members' => $members + ['key' => 'list_id']],
+            'members' => ['members' => $members + ['key' => 'list_id', 'display_name' => 'display_name']],
             'items' => ['members' => $members + [
-                'key' => 'list_id',
+                'key' => 'list_id', 'creator' => 'added_by',
                 'hide_blocked' => ['author' => 'added_by', 'table' => 'blocks', 'list' => 'list_id', 'blocker' => 'blocker', 'blocked' => 'blocked'],
             ]],
             'reports' => ['reports' => [
@@ -269,6 +270,36 @@ class ReportsAndBlocksTest extends TestCase
 
         $this->actingAs($this->bob);
         $this->getJson('/crud/items')->assertOk()->assertJsonCount(3, 'data');
+    }
+
+    public function test_a_new_item_records_its_author_from_the_session_and_the_author_never_changes(): void
+    {
+        $this->actingAs($this->alice);
+        $this->withCsrfToken()->postJson('/crud/items', ['list_id' => 1, 'text' => 'milk', 'added_by' => $this->bob->uuid])
+            ->assertStatus(Response::HTTP_CREATED);
+        $id = (int) DB::table('rb_items')->value('id');
+        $this->assertSame($this->alice->uuid, DB::table('rb_items')->where('id', $id)->value('added_by'));
+
+        $this->actingAs($this->bob);
+        $this->withCsrfToken()->putJson("/crud/items/$id", ['list_id' => 1, 'text' => 'oat milk', 'added_by' => $this->bob->uuid])->assertOk();
+        $this->assertSame($this->alice->uuid, DB::table('rb_items')->where('id', $id)->value('added_by'));
+        $this->assertSame('oat milk', DB::table('rb_items')->where('id', $id)->value('text'));
+
+        // and a block of the author now hides it for the blocker
+        DB::table('rb_blocks')->insert(['list_id' => 1, 'blocker' => $this->bob->uuid, 'blocked' => $this->alice->uuid]);
+        $this->getJson('/crud/items')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_members_are_listed_with_their_display_names_to_members_of_the_same_list_only(): void
+    {
+        $this->actingAs($this->alice);
+        $response = $this->getJson('/crud/members')->assertOk()->assertJsonCount(2, 'data');
+        $names = collect($response->json('data'))->pluck('display_name', 'membership_id')->all();
+        $this->assertSame([$this->alice->uuid => $this->alice->name, $this->bob->uuid => $this->bob->name], $names);
+        $this->assertStringNotContainsString($this->carol->name, $response->getContent());
+
+        $this->actingAs($this->carol);
+        $this->assertStringNotContainsString($this->alice->name, $this->getJson('/crud/members')->assertOk()->getContent());
     }
 
     public function test_unblocking_shows_the_rows_again(): void

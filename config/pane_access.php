@@ -39,7 +39,10 @@ return [
         ]],
         'list_items' => ['members' => [
             'table' => 'list_members', 'key' => 'list_id', 'members_key' => 'list_id', 'members_user' => 'membership_id',
-            // TODO(erme2/sweegly#41): add `hide_blocked` here (and to the messages table) once the maps carry the author column.
+            // Pane sets the author from the signed-in member (Pane#260); ignored until the map has the column.
+            'creator' => 'author_membership_id',
+            // TODO(erme2/sweegly#41): add `hide_blocked` (author author_membership_id, table member_blocks, list list_id,
+            // blocker blocker_membership_id, blocked blocked_membership_id) once erme2/sweegly's author column (Pane#260) is loaded into the install's maps: before that Pane answers 500 on list_items reads.
         ]],
         // Reports and blocks (Pane#245); their maps live in erme2/sweegly data/ and must use these columns.
         'content_reports' => ['reports' => [
