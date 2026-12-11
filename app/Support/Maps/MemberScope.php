@@ -3,6 +3,7 @@
 namespace App\Support\Maps;
 
 use App\Exceptions\SystemException;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Response;
@@ -46,6 +47,13 @@ final class MemberScope implements RowScope
         private readonly ?array $hideBlocked = null,
         /** True when the table is the members table itself (list_members), so a list can be left without an editor. */
         private readonly bool $isMembersTable = false,
+        /**
+         * On the members table: the key a read adds to every row with the member's display name (Pane#260),
+         * and the field of the row that holds the member's user uuid. Null for no names.
+         *
+         * @var array{key: string, user: string}|null
+         */
+        private readonly ?array $displayName = null,
     ) {}
 
     /**
@@ -57,7 +65,7 @@ final class MemberScope implements RowScope
         return new self(
             $this->keyField, $this->keyIsPrimary, $this->membersTableHasRule, $this->membersTable,
             $this->membersKey, $this->membersUser, $this->userUuid, $this->membersRole,
-            $this->readValue, $this->editValue, $this->creatorField, true, null, $this->isMembersTable,
+            $this->readValue, $this->editValue, $this->creatorField, true, null, $this->isMembersTable, $this->displayName,
         );
     }
 
@@ -91,6 +99,42 @@ final class MemberScope implements RowScope
         }
 
         return $data;
+    }
+
+    /**
+     * Adds the display name of each member to the rows of a read (Pane#260). The rows are already limited to the
+     * lists the user belongs to, so a name is shown only to members of the same list. A member who has no
+     * name gets null; a row without a user uuid is left as it is.
+     *
+     * @param  list<array<string, mixed>|object>  $rows
+     * @return list<array<string, mixed>|object>
+     */
+    public function withDisplayNames(array $rows): array
+    {
+        if ($this->displayName === null || $rows === []) {
+            return $rows;
+        }
+        $field = $this->displayName['user'];
+        $uuidOf = fn (array|object $row): mixed => is_array($row) ? ($row[$field] ?? null) : ($row->{$field} ?? null);
+        $uuids = array_values(array_unique(array_filter(
+            array_map($uuidOf, $rows),
+            fn (mixed $uuid): bool => is_string($uuid) && $uuid !== ''
+        )));
+        $names = $uuids === [] ? [] : User::query()->whereIn('uuid', $uuids)->pluck('name', 'uuid')->all();
+        foreach ($rows as $index => $row) {
+            $uuid = $uuidOf($row);
+            if (! is_string($uuid) || $uuid === '') {
+                continue;
+            }
+            $name = $names[$uuid] ?? null;
+            if (is_array($row)) {
+                $rows[$index][$this->displayName['key']] = $name;
+            } else {
+                $row->{$this->displayName['key']} = $name;
+            }
+        }
+
+        return $rows;
     }
 
     /**

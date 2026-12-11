@@ -145,6 +145,7 @@ class PaneAccessRulesTest extends TestCase
         foreach (['lists', 'list_members', 'list_items'] as $members) {
             $this->assertSame('list_members', $tables[$members]['members']['table']);
         }
+        $this->assertSame('display_name', $tables['list_members']['members']['display_name']);
     }
 
     /**
