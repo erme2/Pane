@@ -36,6 +36,8 @@ return [
         ]],
         'list_members' => ['members' => [
             'table' => 'list_members', 'key' => 'list_id', 'members_key' => 'list_id', 'members_user' => 'membership_id',
+            // Adds each member's name to a read, for the block screen (Pane#260).
+            'display_name' => 'display_name',
         ]],
         'list_items' => ['members' => [
             'table' => 'list_members', 'key' => 'list_id', 'members_key' => 'list_id', 'members_user' => 'membership_id',

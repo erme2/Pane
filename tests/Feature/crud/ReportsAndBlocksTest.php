@@ -302,6 +302,21 @@ class ReportsAndBlocksTest extends TestCase
         $this->assertStringNotContainsString($this->alice->name, $this->getJson('/crud/members')->assertOk()->getContent());
     }
 
+    public function test_the_shipped_list_members_rule_adds_display_names(): void
+    {
+        app(MapStore::class)->saveTable('install', ['name' => 'list_members', 'sql_name' => 'rb_members', 'fields' => [
+            ['name' => 'id', 'type' => 'number', 'primary' => true],
+            ['name' => 'list_id', 'type' => 'number'],
+            ['name' => 'membership_id', 'type' => 'string'],
+        ]], 'test');
+        config(['pane_access.tables' => ['list_members' => (require base_path('config/pane_access.php'))['tables']['list_members']]]);
+
+        $this->actingAs($this->alice);
+        $names = collect($this->getJson('/crud/list_members')->assertOk()->assertJsonCount(2, 'data')->json('data'))
+            ->pluck('display_name', 'membership_id')->all();
+        $this->assertSame([$this->alice->uuid => $this->alice->name, $this->bob->uuid => $this->bob->name], $names);
+    }
+
     public function test_unblocking_shows_the_rows_again(): void
     {
         DB::table('rb_items')->insert(['list_id' => 1, 'text' => 'bobs', 'added_by' => $this->bob->uuid]);
