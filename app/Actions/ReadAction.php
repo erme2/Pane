@@ -8,6 +8,7 @@ use App\Helpers\PaginationHelper;
 use App\Models\Maps\MapTable;
 use App\Services\AppMaps;
 use App\Stories\StoryPlot;
+use App\Support\Maps\MemberScope;
 use App\Support\Maps\RowScope;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
@@ -121,6 +122,9 @@ class ReadAction extends AbstractAction
             }
             $pagination['pages'] = ceil($pagination['total'] / $pagination['limit']);
             $plot->setPagination($pagination);
+        }
+        if ($scope instanceof MemberScope && $plot->data !== []) {
+            $plot->data = $scope->withDisplayNames($plot->data);
         }
 
         return $plot;
