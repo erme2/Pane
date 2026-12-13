@@ -15,7 +15,13 @@ class MapUiRules
 
     public const array LIST_KEYS = ['columns', 'default_sort', 'search', 'filters', 'page_size', 'max_page_size'];
 
-    public const array FIELD_KEYS = ['label', 'help', 'hidden', 'widget'];
+    public const array FIELD_KEYS = ['label', 'help', 'hidden', 'widget', 'width', 'options', 'tones'];
+
+    public const array FIELD_WIDTHS = ['full', 'half', 'third'];
+
+    public const array TONES = ['success', 'warning', 'danger', 'neutral'];
+
+    public const array GROUP_LAYOUTS = ['vertical', 'horizontal'];
 
     public const array DASHBOARD_KEYS = ['title', 'widgets'];
 
@@ -30,6 +36,10 @@ class MapUiRules
     private const int GROUPS_MAX = 20;
 
     private const int WIDGETS_MAX = 12;
+
+    private const int OPTIONS_MAX = 100;
+
+    private const int TONES_MAX = 50;
 
     /**
      * Checks the table-level `ui` and returns it with only its known keys, or null.
@@ -124,6 +134,25 @@ class MapUiRules
                 $errors["$prefix.ui.widget"] = 'Use 1-64 lowercase letters, digits or underscores, starting with a letter.';
             }
         }
+        if (array_key_exists('width', $ui)) {
+            if (in_array($ui['width'], self::FIELD_WIDTHS, true)) {
+                $out['width'] = $ui['width'];
+            } else {
+                $errors["$prefix.ui.width"] = 'One of: '.implode(', ', self::FIELD_WIDTHS).'.';
+            }
+        }
+        if (array_key_exists('options', $ui)) {
+            $options = self::options($ui['options'], "$prefix.ui.options", $errors);
+            if ($options !== null) {
+                $out['options'] = $options;
+            }
+        }
+        if (array_key_exists('tones', $ui)) {
+            $tones = self::tones($ui['tones'], "$prefix.ui.tones", $errors);
+            if ($tones !== null) {
+                $out['tones'] = $tones;
+            }
+        }
 
         return $out;
     }
@@ -176,6 +205,73 @@ class MapUiRules
     }
 
     /**
+     * Display options of a select or radio input and of a filter dropdown. Not a
+     * data validation: use the field's validations for that.
+     *
+     * @param  array<string, string>  $errors
+     * @return list<array{value: bool|int|float|string, label: string}>|null
+     */
+    private static function options(mixed $options, string $path, array &$errors): ?array
+    {
+        if (! is_array($options) || ! array_is_list($options) || count($options) > self::OPTIONS_MAX) {
+            $errors[$path] = 'Must be a list of at most '.self::OPTIONS_MAX.' options.';
+
+            return null;
+        }
+        $out = [];
+        $seen = [];
+        foreach ($options as $i => $option) {
+            if (! is_array($option)) {
+                $errors["$path.$i"] = 'Must be an object with a value and a label.';
+
+                continue;
+            }
+            self::unknownKeys($option, ['value', 'label'], "$path.$i", $errors);
+            $value = $option['value'] ?? null;
+            $valueOk = is_scalar($value);
+            if (! $valueOk) {
+                $errors["$path.$i.value"] = 'Must be a text, number or true/false.';
+            } elseif (isset($seen[gettype($value).':'.var_export($value, true)])) {
+                $errors["$path.$i.value"] = 'Duplicate value.';
+                $valueOk = false;
+            } else {
+                $seen[gettype($value).':'.var_export($value, true)] = true;
+            }
+            $labelOk = self::text($option['label'] ?? null, "$path.$i.label", $errors);
+            if ($valueOk && $labelOk) {
+                $out[] = ['value' => $value, 'label' => $option['label']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Colour of each value for the `status` widget.
+     *
+     * @param  array<string, string>  $errors
+     * @return array<string, string>|null
+     */
+    private static function tones(mixed $tones, string $path, array &$errors): ?array
+    {
+        if (! is_array($tones) || ($tones !== [] && array_is_list($tones)) || count($tones) > self::TONES_MAX) {
+            $errors[$path] = 'Must be an object of at most '.self::TONES_MAX.' values.';
+
+            return null;
+        }
+        $out = [];
+        foreach ($tones as $value => $tone) {
+            if (in_array($tone, self::TONES, true)) {
+                $out[(string) $value] = $tone;
+            } else {
+                $errors["$path.$value"] = 'One of: '.implode(', ', self::TONES).'.';
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  list<mixed>  $names
      * @param  array<string, string>  $errors
      * @return list<string>|null
@@ -204,7 +300,7 @@ class MapUiRules
     /**
      * @param  list<mixed>  $names
      * @param  array<string, string>  $errors
-     * @return list<array{label: string, fields: list<string>}>|null
+     * @return list<array<string, mixed>>|null
      */
     private static function groups(mixed $groups, array $names, array &$errors): ?array
     {
@@ -222,7 +318,7 @@ class MapUiRules
 
                 continue;
             }
-            self::unknownKeys($group, ['label', 'fields'], $path, $errors);
+            self::unknownKeys($group, ['label', 'fields', 'description', 'layout'], $path, $errors);
             $labelOk = self::text($group['label'] ?? null, "$path.label", $errors);
             $fields = self::fieldList($group['fields'] ?? null, $names, "$path.fields", $errors);
             foreach ($fields ?? [] as $name) {
@@ -231,8 +327,19 @@ class MapUiRules
                 }
                 $used[$name] = true;
             }
+            $extra = [];
+            if (array_key_exists('description', $group) && self::text($group['description'], "$path.description", $errors)) {
+                $extra['description'] = $group['description'];
+            }
+            if (array_key_exists('layout', $group)) {
+                if (in_array($group['layout'], self::GROUP_LAYOUTS, true)) {
+                    $extra['layout'] = $group['layout'];
+                } else {
+                    $errors["$path.layout"] = 'One of: '.implode(', ', self::GROUP_LAYOUTS).'.';
+                }
+            }
             if ($labelOk && $fields !== null) {
-                $out[] = ['label' => $group['label'], 'fields' => $fields];
+                $out[] = ['label' => $group['label'], 'fields' => $fields] + $extra;
             }
         }
 

@@ -4,6 +4,7 @@ namespace Tests\Unit\Support;
 
 use App\Exceptions\Maps\InvalidMapException;
 use App\Support\Maps\MapRules;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class MapUiRulesTest extends TestCase
@@ -94,5 +95,65 @@ class MapUiRulesTest extends TestCase
     {
         $this->assertArrayHasKey('ui', $this->errorsOf($this->map(['a', 'b'])));
         $this->assertArrayHasKey('fields.0.ui', $this->errorsOf($this->map(null, 'wide')));
+    }
+
+    public function test_the_records_design_keys_are_accepted(): void
+    {
+        $ui = ['groups' => [['label' => 'Basics', 'fields' => ['title'], 'description' => 'The essentials', 'layout' => 'horizontal']]];
+        $fieldUi = [
+            'width' => 'half',
+            'options' => [['value' => 'a', 'label' => 'Active'], ['value' => 1, 'label' => 'One'], ['value' => true, 'label' => 'Yes']],
+            'tones' => ['a' => 'success', 'b' => 'danger'],
+        ];
+
+        $normalized = MapRules::normalizeTable($this->map($ui, $fieldUi));
+
+        $this->assertSame($ui, $normalized['ui']);
+        $this->assertSame($fieldUi, $normalized['fields'][0]['ui']);
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: string}> */
+    public static function badFieldKeys(): array
+    {
+        $many = fn (int $n) => array_map(fn ($i) => ['value' => $i, 'label' => "L$i"], range(1, $n));
+
+        return [
+            'width' => [['width' => 'wide'], 'fields.0.ui.width'],
+            'options not a list' => [['options' => 'a'], 'fields.0.ui.options'],
+            'too many options' => [['options' => $many(101)], 'fields.0.ui.options'],
+            'option not an object' => [['options' => ['a']], 'fields.0.ui.options.0'],
+            'option without label' => [['options' => [['value' => 'a']]], 'fields.0.ui.options.0.label'],
+            'option without value' => [['options' => [['label' => 'A']]], 'fields.0.ui.options.0.value'],
+            'option value not scalar' => [['options' => [['value' => ['x'], 'label' => 'A']]], 'fields.0.ui.options.0.value'],
+            'duplicate option value' => [['options' => [['value' => 'a', 'label' => 'A'], ['value' => 'a', 'label' => 'B']]], 'fields.0.ui.options.1.value'],
+            'unknown option key' => [['options' => [['value' => 'a', 'label' => 'A', 'icon' => 'x']]], 'fields.0.ui.options.0'],
+            'tones not an object' => [['tones' => ['success']], 'fields.0.ui.tones'],
+            'unknown tone' => [['tones' => ['a' => 'purple']], 'fields.0.ui.tones.a'],
+            'too many tones' => [['tones' => array_fill_keys(array_map(fn ($i) => "v$i", range(1, 51)), 'neutral')], 'fields.0.ui.tones'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $fieldUi */
+    #[DataProvider('badFieldKeys')]
+    public function test_bad_field_keys_are_refused_at_their_path(array $fieldUi, string $path): void
+    {
+        $this->assertArrayHasKey($path, $this->errorsOf($this->map(null, $fieldUi)));
+    }
+
+    public function test_options_allow_100_entries_and_same_looking_values_of_different_types(): void
+    {
+        $options = array_map(fn ($i) => ['value' => $i, 'label' => "L$i"], range(1, 100));
+        $mixed = [['value' => 1, 'label' => 'int'], ['value' => '1', 'label' => 'text']];
+
+        $this->assertCount(100, MapRules::normalizeTable($this->map(null, ['options' => $options]))['fields'][0]['ui']['options']);
+        $this->assertCount(2, MapRules::normalizeTable($this->map(null, ['options' => $mixed]))['fields'][0]['ui']['options']);
+    }
+
+    public function test_bad_group_description_and_layout_are_refused(): void
+    {
+        $errors = $this->errorsOf($this->map(['groups' => [['label' => 'A', 'fields' => ['title'], 'description' => '', 'layout' => 'grid']]]));
+
+        $this->assertArrayHasKey('ui.groups.0.description', $errors);
+        $this->assertArrayHasKey('ui.groups.0.layout', $errors);
     }
 }
