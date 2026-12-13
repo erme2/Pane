@@ -35,6 +35,12 @@ table. Text values are 1 to 255 characters.
 
 An ordered list of `{ "label": text, "fields": [field, ...] }` (at most 20). A
 field is in one group at most; fields in no group are shown first (sweegly#70).
+A group may also have:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `description` | text | One-line help under the group title |
+| `layout` | `vertical` (default) \| `horizontal` | How the group's fields are laid out |
 
 ### `dashboard`
 
@@ -50,5 +56,8 @@ with at most 12 widgets. `query` is the name of a named query of this table
 | `help` | text | Help under the input |
 | `hidden` | boolean | `true` keeps the field out of the list and the form |
 | `widget` | name | The input Latte uses (`text`, `textarea`, ...); Latte falls back to the type's default for a name it does not know |
+| `width` | `full` \| `half` \| `third` | Width in the form, in vertical sections; phones always show `full` |
+| `options` | list | `{ "value": scalar, "label": text }`, at most 100, values unique: the choices of `select` and `radio` widgets and of list filter dropdowns. Display only: enforce values with validations |
+| `tones` | object | Value to `success` \| `warning` \| `danger` \| `neutral`, at most 50 entries: the colour of each value in the `status` widget. Values may be numbers (`{"0": "success"}`) |
 
 New keys are added here and in `MapUiRules` together, with a test.
