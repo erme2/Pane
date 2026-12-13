@@ -254,7 +254,9 @@ class MapUiRules
      */
     private static function tones(mixed $tones, string $path, array &$errors): ?array
     {
-        if (! is_array($tones) || ($tones !== [] && array_is_list($tones)) || count($tones) > self::TONES_MAX) {
+        // No list check: PHP decodes the JSON object {"0": "success"} to [0 => 'success'], which is a list, and status
+        // values may be numbers. A JSON list therefore reads as tones keyed 0, 1, ..., which is the same mapping.
+        if (! is_array($tones) || count($tones) > self::TONES_MAX) {
             $errors[$path] = 'Must be an object of at most '.self::TONES_MAX.' values.';
 
             return null;

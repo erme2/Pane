@@ -112,6 +112,18 @@ class MapUiRulesTest extends TestCase
         $this->assertSame($fieldUi, $normalized['fields'][0]['ui']);
     }
 
+    public function test_tones_accept_numeric_status_values(): void
+    {
+        // PHP decodes these JSON objects to arrays with integer keys; {"0": ...} even looks like a list.
+        foreach (['{"0":"success"}', '{"0":"success","1":"danger"}', '{"0":"neutral","2":"warning","a":"danger"}'] as $json) {
+            $tones = json_decode($json, true);
+
+            $normalized = MapRules::normalizeTable($this->map(null, ['widget' => 'status', 'tones' => $tones]));
+
+            $this->assertSame($tones, $normalized['fields'][0]['ui']['tones'], $json);
+        }
+    }
+
     /** @return array<string, array{0: array<string, mixed>, 1: string}> */
     public static function badFieldKeys(): array
     {
@@ -127,7 +139,7 @@ class MapUiRulesTest extends TestCase
             'option value not scalar' => [['options' => [['value' => ['x'], 'label' => 'A']]], 'fields.0.ui.options.0.value'],
             'duplicate option value' => [['options' => [['value' => 'a', 'label' => 'A'], ['value' => 'a', 'label' => 'B']]], 'fields.0.ui.options.1.value'],
             'unknown option key' => [['options' => [['value' => 'a', 'label' => 'A', 'icon' => 'x']]], 'fields.0.ui.options.0'],
-            'tones not an object' => [['tones' => ['success']], 'fields.0.ui.tones'],
+            'tones not an object' => [['tones' => 'success'], 'fields.0.ui.tones'],
             'unknown tone' => [['tones' => ['a' => 'purple']], 'fields.0.ui.tones.a'],
             'too many tones' => [['tones' => array_fill_keys(array_map(fn ($i) => "v$i", range(1, 51)), 'neutral')], 'fields.0.ui.tones'],
         ];

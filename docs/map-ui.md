@@ -58,6 +58,6 @@ with at most 12 widgets. `query` is the name of a named query of this table
 | `widget` | name | The input Latte uses (`text`, `textarea`, ...); Latte falls back to the type's default for a name it does not know |
 | `width` | `full` \| `half` \| `third` | Width in the form, in vertical sections; phones always show `full` |
 | `options` | list | `{ "value": scalar, "label": text }`, at most 100, values unique: the choices of `select` and `radio` widgets and of list filter dropdowns. Display only: enforce values with validations |
-| `tones` | object | Value to `success` \| `warning` \| `danger` \| `neutral`, at most 50 entries: the colour of each value in the `status` widget |
+| `tones` | object | Value to `success` \| `warning` \| `danger` \| `neutral`, at most 50 entries: the colour of each value in the `status` widget. Values may be numbers (`{"0": "success"}`) |
 
 New keys are added here and in `MapUiRules` together, with a test.
