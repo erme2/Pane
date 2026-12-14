@@ -6,6 +6,7 @@ use App\Models\Maps\MapField;
 use App\Models\Maps\MapTable;
 use App\Models\Maps\MapVersion;
 use App\Models\User;
+use App\Services\MapReader;
 use App\Services\MapStore;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -196,6 +197,24 @@ class ReportsAndBlocksTest extends TestCase
         $this->withCsrfToken()->deleteJson('/crud/reports/1')->assertForbidden();
         $this->assertSame('Spam', DB::table('rb_reports')->value('reason'));
         $this->assertSame(1, DB::table('rb_reports')->count());
+    }
+
+    public function test_the_maps_say_which_writes_an_administrator_may_do(): void
+    {
+        DB::table('rb_reports')->insert(['list_id' => 1, 'item_id' => 10, 'reporter' => $this->alice->uuid, 'reason' => 'Spam', 'status' => 'open']);
+        DB::table('rb_items')->insert(['list_id' => 1, 'text' => 'milk']);
+        $this->authenticateAsAdministrator();
+        $reader = app(MapReader::class);
+
+        // no rule, members rule and owner rule: everything is open
+        foreach (['members', 'items', 'blocks'] as $table) {
+            $this->assertSame(['create' => true, 'update' => true, 'delete' => true], $reader->table('install', $table)['writes'], $table);
+        }
+        $this->assertSame(['create' => true, 'update' => true, 'delete' => false], $reader->table('install', 'reports')['writes']);
+
+        // the flags agree with what the CRUD route answers
+        $this->withCsrfToken()->deleteJson('/crud/reports/1')->assertForbidden();
+        $this->withCsrfToken()->deleteJson('/crud/items/1')->assertSuccessful();
     }
 
     public function test_a_member_blocks_another_member_and_can_undo_it(): void

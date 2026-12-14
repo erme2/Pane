@@ -83,7 +83,10 @@ class MapReadApiTest extends TestCase
         $this->assertSame(['type' => 'function', 'function' => 'records'], $attributes['menu'][0]['target']);
 
         $lists = collect($attributes['tables'])->firstWhere('table', 'lists');
-        $this->assertSame(['source' => 'install', 'table' => 'lists', 'description' => 'Shopping lists', 'system' => false, 'version' => 1, 'ui' => ['label' => 'Lists']], $lists);
+        $this->assertSame(['source' => 'install', 'table' => 'lists', 'description' => 'Shopping lists', 'system' => false, 'version' => 1, 'ui' => ['label' => 'Lists'], 'writes' => ['create' => true, 'update' => true, 'delete' => true]], $lists);
+        // System maps are for reference only.
+        $system = collect($attributes['tables'])->firstWhere('system', true);
+        $this->assertSame(['create' => false, 'update' => false, 'delete' => false], $system['writes']);
     }
 
     public function test_users_get_no_tables_and_no_table_menu_items(): void

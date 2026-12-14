@@ -366,7 +366,7 @@ class PaneV1ContractTest extends TestCase
             $schemas['MapsResource']['properties']['attributes']['required'],
         );
         $this->assertSame(
-            ['source', 'table', 'description', 'system', 'version', 'ui', 'fields'],
+            ['source', 'table', 'description', 'system', 'version', 'ui', 'writes', 'fields'],
             $schemas['TableMapResource']['properties']['attributes']['required'],
         );
         $this->assertSame(['records', 'members', 'dashboard'], $schemas['MapFunctionKey']['enum']);

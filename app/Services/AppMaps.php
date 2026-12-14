@@ -305,6 +305,21 @@ class AppMaps
     }
 
     /**
+     * The writes the CRUD route opens to an administrator on a mapped table (Pane#273). Only the install's
+     * own tables are written through it, and a report is never deleted. Keep in step with
+     * Controller::authorizeStory and the row scopes.
+     *
+     * @return array{create: bool, update: bool, delete: bool}
+     */
+    public function administratorWrites(string $source, MapTable $map): array
+    {
+        $writable = $source === self::SOURCE && ! $map->isSystem();
+        $reports = $writable && $this->rule($map->name, $map, 'reports') !== null;
+
+        return ['create' => $writable, 'update' => $writable, 'delete' => $writable && ! $reports];
+    }
+
+    /**
      * One rule kind of a subject. Pane's own rules (config/pane_access.php) win
      * over the map's `access`, which is honoured only until the maps drop it.
      *
