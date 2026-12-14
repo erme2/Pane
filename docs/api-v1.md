@@ -181,7 +181,12 @@ and mapped `fields` in map order.
 Both answers send a strong `ETag` and `Cache-Control: no-store`. Paths and bodies
 use stable map names, never physical table or column names, and unmapped tables
 and fields never appear. Administrators see every app table map plus the system
-maps (Pane's own tables) with `system: true`, read-only. A `user` gets the menu,
+maps (Pane's own tables) with `system: true`, read-only. Each table entry and table
+map says in `writes` which of `create`, `update` and `delete` the CRUD route opens to
+the caller, so a client shows only those actions: all `false` for a system map or a
+table outside the install source, and `delete: false` on a reports-rule table. A
+`true` flag is not a promise that every row or value is accepted; Pane decides each
+write. A `user` gets the menu,
 functions and public settings; table entries and menu items that point at tables
 are left out, and a table map answers `404 resource_not_found`, like an unmapped
 one.

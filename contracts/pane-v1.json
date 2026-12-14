@@ -5605,6 +5605,27 @@
                 },
                 "additionalProperties": false
             },
+            "MapTableWrites": {
+                "type": "object",
+                "description": "Which writes the CRUD route opens to the caller on the table. Pane still decides each write.",
+                "required": [
+                    "create",
+                    "update",
+                    "delete"
+                ],
+                "properties": {
+                    "create": {
+                        "type": "boolean"
+                    },
+                    "update": {
+                        "type": "boolean"
+                    },
+                    "delete": {
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": false
+            },
             "MapTableSummary": {
                 "type": "object",
                 "required": [
@@ -5613,7 +5634,8 @@
                     "description",
                     "system",
                     "version",
-                    "ui"
+                    "ui",
+                    "writes"
                 ],
                 "properties": {
                     "source": {
@@ -5634,6 +5656,9 @@
                     },
                     "version": {
                         "$ref": "#/components/schemas/MapVersion"
+                    },
+                    "writes": {
+                        "$ref": "#/components/schemas/MapTableWrites"
                     },
                     "ui": {
                         "anyOf": [
@@ -5831,6 +5856,7 @@
                             "system",
                             "version",
                             "ui",
+                            "writes",
                             "fields"
                         ],
                         "properties": {
@@ -5851,6 +5877,9 @@
                             },
                             "version": {
                                 "$ref": "#/components/schemas/MapVersion"
+                            },
+                            "writes": {
+                                "$ref": "#/components/schemas/MapTableWrites"
                             },
                             "ui": {
                                 "anyOf": [

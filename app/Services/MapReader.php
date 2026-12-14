@@ -19,7 +19,7 @@ class MapReader
 {
     private const PUBLIC_VALIDATION_RULES = ['max', 'min', 'email'];
 
-    public function __construct(private readonly AppSettings $settings) {}
+    public function __construct(private readonly AppSettings $settings, private readonly AppMaps $appMaps) {}
 
     /** The strong ETag of a read answer; the edit routes' If-Match is checked against it. */
     public static function etag(string $type, int $version, mixed $attributes): string
@@ -69,7 +69,7 @@ class MapReader
     }
 
     /**
-     * @return array{source: string, table: string, description: string|null, system: bool, version: int, ui: array<mixed>|null, queries: list<array<string, mixed>>, fields: list<array<string, mixed>>}
+     * @return array{source: string, table: string, description: string|null, system: bool, version: int, ui: array<mixed>|null, writes: array{create: bool, update: bool, delete: bool}, queries: list<array<string, mixed>>, fields: list<array<string, mixed>>}
      *
      * @throws MapNotFoundException
      */
@@ -131,7 +131,7 @@ class MapReader
             ->all();
     }
 
-    /** @return array{source: string, table: string, description: string|null, system: bool, version: int, ui: array<mixed>|null} */
+    /** @return array{source: string, table: string, description: string|null, system: bool, version: int, ui: array<mixed>|null, writes: array{create: bool, update: bool, delete: bool}} */
     private function summary(string $source, MapTable $table): array
     {
         return [
@@ -141,6 +141,8 @@ class MapReader
             'system' => $table->isSystem(),
             'version' => $table->version,
             'ui' => $table->ui,
+            // What the caller may do with its rows. Only administrators get table entries.
+            'writes' => $this->appMaps->administratorWrites($source, $table),
         ];
     }
 
