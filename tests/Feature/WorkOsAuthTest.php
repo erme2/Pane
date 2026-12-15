@@ -1118,7 +1118,7 @@ class WorkOsAuthTest extends TestCase
      * The legacy `/auth/callback` follows the same account rules as v1 (Pane#275): it never creates a user
      * on its own.
      */
-    private function legacyCallback(string $email, bool $verified): TestResponse
+    private function legacyCallback(string $email, bool $verified, string $workOsId = 'user_legacy'): TestResponse
     {
         config()->set('services.workos.api_key', 'sk_test_123');
         config()->set('services.workos.client_id', 'client_123');
@@ -1126,7 +1126,7 @@ class WorkOsAuthTest extends TestCase
 
         Http::fake([
             'api.workos.com/user_management/authenticate' => Http::response([
-                'user' => ['id' => 'user_legacy', 'email' => $email, 'email_verified' => $verified],
+                'user' => ['id' => $workOsId, 'email' => $email, 'email_verified' => $verified],
                 'session_id' => 'session_123',
             ]),
         ]);
@@ -1171,6 +1171,57 @@ class WorkOsAuthTest extends TestCase
         $this->legacyCallback('unverified@example.com', false)->assertUnprocessable();
 
         $this->assertFalse(User::query()->where('email', 'unverified@example.com')->exists());
+    }
+
+    public function test_callback_does_not_link_an_unverified_email_to_an_existing_account(): void
+    {
+        $user = $this->createStandardUser('owner@example.com');
+
+        $this->legacyCallback('owner@example.com', false)->assertUnprocessable();
+
+        $this->assertGuest();
+        $this->assertNull($user->fresh()->workos_id);
+        $this->assertNull($user->fresh()->last_login_at);
+    }
+
+    public function test_callback_refuses_a_different_workos_id_for_an_account_that_already_has_one(): void
+    {
+        $user = $this->createStandardUser('owner@example.com', 'user_original');
+
+        $this->legacyCallback('owner@example.com', true, 'user_attacker')->assertUnprocessable();
+
+        $this->assertGuest();
+        $this->assertSame('user_original', $user->fresh()->workos_id);
+    }
+
+    public function test_callback_links_a_verified_email_on_first_sign_in(): void
+    {
+        $user = $this->createStandardUser('owner@example.com');
+
+        $this->legacyCallback('owner@example.com', true)->assertOk();
+
+        $this->assertSame('user_legacy', $user->fresh()->workos_id);
+    }
+
+    public function test_callback_signs_in_by_workos_id_when_the_email_is_unverified(): void
+    {
+        $user = $this->createStandardUser('owner@example.com', 'user_legacy');
+
+        $this->legacyCallback('owner@example.com', false)->assertOk();
+
+        $this->assertAuthenticatedAs($user->fresh());
+    }
+
+    private function createStandardUser(string $email, ?string $workOsId = null): User
+    {
+        return User::query()->create([
+            'user_type_id' => User::STANDARD_USER_TYPE_ID,
+            'name' => 'Owner',
+            'email' => $email,
+            'password' => 'password',
+            'is_active' => true,
+            'workos_id' => $workOsId,
+        ]);
     }
 
     public function test_legacy_callback_signs_up_a_verified_email_when_open_sign_up_is_on(): void
