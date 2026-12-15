@@ -26,6 +26,8 @@ class MapPersonalDataRules
 
     private const string NAME = '/\A[a-z][a-z0-9_]{0,63}\z/';
 
+    private const string FIELD_NAME = '/\A[A-Za-z][A-Za-z0-9_]{0,63}\z/';
+
     private const array KEYS = ['owner', 'also_owners', 'action', 'deleted_at', 'clear', 'coarsen', 'cascade'];
 
     /**
@@ -135,7 +137,8 @@ class MapPersonalDataRules
             foreach ($cascade as $entry) {
                 $ok = is_array($entry) && array_keys($entry) === ['table', 'field', 'deleted_at'];
                 foreach (['table', 'field', 'deleted_at'] as $part) {
-                    $ok = $ok && is_string($entry[$part] ?? null) && preg_match(self::NAME, $entry[$part]) === 1;
+                    $pattern = $part === 'table' ? self::NAME : self::FIELD_NAME;
+                    $ok = $ok && is_string($entry[$part] ?? null) && preg_match($pattern, $entry[$part]) === 1;
                 }
                 if (! $ok) {
                     $errors['personal_data.cascade'] = 'Each entry needs a mapped table, its field that holds this row\'s key, and its date field "deleted_at".';
