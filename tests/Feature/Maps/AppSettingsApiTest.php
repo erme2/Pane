@@ -14,9 +14,11 @@ use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Mockery\Expectation;
 use Tests\TestCase;
 
 /**
@@ -201,6 +203,22 @@ class AppSettingsApiTest extends TestCase
 
         $this->send($this->makePaneUser(2), 'get', 'maps')
             ->assertJsonPath('data.attributes.settings.2.value.path', $second->json('data.attributes.value.path'));
+    }
+
+    public function test_a_failed_delete_of_the_old_image_does_not_fail_the_upload(): void
+    {
+        $first = $this->upload('app.logo', UploadedFile::fake()->image('a.png', 10, 10), 0)->assertOk()->json('data.attributes.value.path');
+
+        $disk = \Mockery::mock(Storage::disk(AppSettings::DISK))->makePartial();
+        /** @var Expectation $delete */
+        $delete = $disk->shouldReceive('delete');
+        $delete->andThrow(new \RuntimeException('r2 down'));
+        Storage::set(AppSettings::DISK, $disk);
+        Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => $context['path'] === $first);
+
+        $second = $this->upload('app.logo', UploadedFile::fake()->image('b.jpg', 20, 20), 1)->assertOk()
+            ->assertJsonPath('data.attributes.version', 2);
+        $this->assertNotSame($first, $second->json('data.attributes.value.path'));
     }
 
     public function test_uploads_refuse_wrong_types_sizes_keys_and_versions(): void

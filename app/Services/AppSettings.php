@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\PaneTable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -263,7 +264,12 @@ class AppSettings
         }
 
         if (is_array($previous) && is_string($previous['path'] ?? null) && $previous['path'] !== $path) {
-            $disk->delete($previous['path']);
+            // The new value is committed; a failed cleanup must not turn the answer into an error.
+            try {
+                $disk->delete($previous['path']);
+            } catch (\Throwable $e) {
+                Log::warning('Could not delete the replaced setting image; it is orphaned.', ['key' => $key, 'path' => $previous['path'], 'error' => $e->getMessage()]);
+            }
         }
 
         return $setting;
