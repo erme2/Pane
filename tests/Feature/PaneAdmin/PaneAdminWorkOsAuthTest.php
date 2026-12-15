@@ -53,7 +53,8 @@ class PaneAdminWorkOsAuthTest extends TestCase
             ]);
 
         $response
-            ->assertStatus(Response::HTTP_FORBIDDEN)
+            // The legacy callback refuses like v1 (Pane#275): same message, status 422.
+            ->assertStatus(Response::HTTP_UNPROCESSABLE_ENTITY)
             ->assertJson(['message' => 'Pane account is inactive.']);
 
         $this->assertFalse((bool) $administrator->fresh()->is_active);

@@ -437,7 +437,7 @@ class WorkOsAuthController extends Controller
         try {
             $user = $versioned
                 ? $this->syncVersionedUser($request, $authentication, $workOsUser, $invitationTokenHash)
-                : $this->syncUser($authentication);
+                : $this->syncResolvedUser($authentication, $workOsUser, null);
         } catch (InvalidArgumentException $exception) {
             $request->session()->forget(self::PANE_ADMIN_INVITATION_TOKEN_HASH_SESSION_KEY);
             Cookie::queue(Cookie::forget(self::INVITATION_TOKEN_HASH_COOKIE));
@@ -906,51 +906,6 @@ class WorkOsAuthController extends Controller
             'https' => 443,
             default => null,
         };
-    }
-
-    /**
-     * @param  array<string, mixed>  $authentication
-     */
-    private function syncUser(array $authentication): User
-    {
-        $workOsUser = $authentication['user'] ?? [];
-        $email = $workOsUser['email'];
-
-        $details = [
-            'workos' => [
-                'first_name' => $workOsUser['first_name'] ?? null,
-                'last_name' => $workOsUser['last_name'] ?? null,
-                'profile_picture_url' => $workOsUser['profile_picture_url'] ?? null,
-                'external_id' => $workOsUser['external_id'] ?? null,
-                'authentication_method' => $authentication['authentication_method'] ?? null,
-            ],
-        ];
-
-        $user = User::query()
-            ->when($workOsUser['id'] ?? null, fn ($query, $workOsId) => $query->where('workos_id', $workOsId))
-            ->orWhere('email', $email)
-            ->first();
-
-        if (! $user) {
-            $user = new User([
-                'email' => $email,
-                'password' => Hash::make(Str::random(40)),
-            ]);
-        }
-
-        $user->forceFill([
-            'user_type_id' => $user->user_type_id ?: User::STANDARD_USER_TYPE_ID,
-            'name' => $email,
-            'email' => $email,
-            'email_verified_at' => ($workOsUser['email_verified'] ?? false) ? now() : $user->email_verified_at,
-            'workos_id' => $workOsUser['id'] ?? $user->workos_id,
-            'workos_organization_id' => $authentication['organization_id'] ?? null,
-            'details' => array_replace_recursive($user->details ?? [], $details),
-            'is_active' => $this->shouldActivateSyncedUser($user),
-            'last_login_at' => now(),
-        ])->save();
-
-        return $user;
     }
 
     /**
