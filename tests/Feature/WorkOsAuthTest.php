@@ -10,6 +10,7 @@ use App\Support\LatteApplicationConfig;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class WorkOsAuthTest extends TestCase
@@ -1113,11 +1114,86 @@ class WorkOsAuthTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    /**
+     * The legacy `/auth/callback` follows the same account rules as v1 (Pane#275): it never creates a user
+     * on its own.
+     */
+    private function legacyCallback(string $email, bool $verified): TestResponse
+    {
+        config()->set('services.workos.api_key', 'sk_test_123');
+        config()->set('services.workos.client_id', 'client_123');
+        config()->set('services.workos.redirect_uri', 'https://latte.test');
+
+        Http::fake([
+            'api.workos.com/user_management/authenticate' => Http::response([
+                'user' => ['id' => 'user_legacy', 'email' => $email, 'email_verified' => $verified],
+                'session_id' => 'session_123',
+            ]),
+        ]);
+
+        return $this
+            ->withSession(['workos_state' => 'expected_state'])
+            ->postJson('/auth/callback', ['code' => 'code_123', 'state' => 'expected_state']);
+    }
+
+    public function test_legacy_callback_refuses_an_unknown_email_without_creating_a_user(): void
+    {
+        config()->set('pane.signup.open', false);
+
+        $this->legacyCallback('stranger@example.com', true)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'An active account or invitation is required.');
+
+        $this->assertFalse(User::query()->where('email', 'stranger@example.com')->exists());
+        $this->assertGuest();
+    }
+
+    public function test_legacy_callback_refuses_an_inactive_user(): void
+    {
+        User::query()->create([
+            'user_type_id' => User::STANDARD_USER_TYPE_ID,
+            'name' => 'Gone',
+            'email' => 'gone@example.com',
+            'password' => 'password',
+            'is_active' => false,
+        ]);
+
+        $this->legacyCallback('gone@example.com', true)->assertUnprocessable();
+
+        $this->assertGuest();
+        $this->assertFalse((bool) User::query()->where('email', 'gone@example.com')->value('is_active'));
+    }
+
+    public function test_legacy_callback_does_not_sign_up_an_unverified_email_even_when_open_sign_up_is_on(): void
+    {
+        config()->set('pane.signup.open', true);
+
+        $this->legacyCallback('unverified@example.com', false)->assertUnprocessable();
+
+        $this->assertFalse(User::query()->where('email', 'unverified@example.com')->exists());
+    }
+
+    public function test_legacy_callback_signs_up_a_verified_email_when_open_sign_up_is_on(): void
+    {
+        config()->set('pane.signup.open', true);
+
+        $this->legacyCallback('newcomer@example.com', true)->assertOk();
+
+        $this->assertTrue(User::query()->where('email', 'newcomer@example.com')->exists());
+    }
+
     public function test_json_callback_does_not_store_workos_bearer_tokens_in_session(): void
     {
         config()->set('services.workos.api_key', 'sk_test_123');
         config()->set('services.workos.client_id', 'client_123');
         config()->set('services.workos.redirect_uri', 'https://latte.test');
+        User::query()->create([
+            'user_type_id' => User::STANDARD_USER_TYPE_ID,
+            'name' => 'Issue 34',
+            'email' => 'issue34@example.com',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
 
         Http::fake([
             'api.workos.com/user_management/authenticate' => Http::response([
@@ -1160,6 +1236,13 @@ class WorkOsAuthTest extends TestCase
         config()->set('services.workos.api_key', 'sk_test_123');
         config()->set('services.workos.client_id', 'client_123');
         config()->set('services.workos.redirect_uri', 'https://latte.test');
+        User::query()->create([
+            'user_type_id' => User::STANDARD_USER_TYPE_ID,
+            'name' => 'Sid',
+            'email' => 'sid@example.com',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
 
         $payload = rtrim(strtr(base64_encode(json_encode(['sid' => 'session_from_sid']) ?: '{}'), '+/', '-_'), '=');
 
