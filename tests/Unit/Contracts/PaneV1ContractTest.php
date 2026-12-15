@@ -483,7 +483,7 @@ class PaneV1ContractTest extends TestCase
         $this->assertSame('#/components/schemas/DataRowResource', $responses['DataRow']['content']['application/json']['schema']['properties']['data']['$ref']);
         $this->assertSame('#/components/schemas/PageMeta', $responses['DataRowCollection']['content']['application/json']['schema']['properties']['meta']['$ref']);
         $this->assertSame(['source', 'table', 'row_key', 'values'], $schemas['DataRowResource']['properties']['attributes']['required']);
-        $this->assertSame('#/components/schemas/MapName', $schemas['DataRowValues']['propertyNames']['$ref']);
+        $this->assertSame('#/components/schemas/MapFieldName', $schemas['DataRowValues']['propertyNames']['$ref']);
         $this->assertContains('array', $schemas['DataRowValues']['additionalProperties']['type']);
         $this->assertContains('object', $schemas['DataRowValues']['additionalProperties']['type']);
 

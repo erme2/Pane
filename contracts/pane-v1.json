@@ -3337,7 +3337,7 @@
                 "description": "One mapped field name marked `sortable`, `-` prefixed for descending. Without it rows come in primary-key order. Any other value returns `400 invalid_request`.",
                 "schema": {
                     "type": "string",
-                    "pattern": "^-?[a-z][a-z0-9_]{0,63}$"
+                    "pattern": "^-?[A-Za-z][A-Za-z0-9_]{0,63}$"
                 }
             }
         },
@@ -5460,7 +5460,7 @@
                             },
                             "default_sort": {
                                 "type": "string",
-                                "pattern": "^-?[a-z][a-z0-9_]{0,63}$",
+                                "pattern": "^-?[A-Za-z][A-Za-z0-9_]{0,63}$",
                                 "description": "Field name, prefixed with `-` for descending order."
                             }
                         },
@@ -5929,7 +5929,7 @@
                 ],
                 "properties": {
                     "field": {
-                        "$ref": "#/components/schemas/MapName"
+                        "$ref": "#/components/schemas/MapFieldName"
                     },
                     "op": {
                         "type": "string",
@@ -5984,7 +5984,7 @@
             "DataRowValues": {
                 "type": "object",
                 "propertyNames": {
-                    "$ref": "#/components/schemas/MapName"
+                    "$ref": "#/components/schemas/MapFieldName"
                 },
                 "additionalProperties": {
                     "type": [
@@ -6213,7 +6213,7 @@
                     "field": {
                         "anyOf": [
                             {
-                                "$ref": "#/components/schemas/MapName"
+                                "$ref": "#/components/schemas/MapFieldName"
                             },
                             {
                                 "type": "null"
@@ -6265,7 +6265,7 @@
                         "$ref": "#/components/schemas/MapName"
                     },
                     "field": {
-                        "$ref": "#/components/schemas/MapName"
+                        "$ref": "#/components/schemas/MapFieldName"
                     },
                     "sql_table": {
                         "type": "string",
