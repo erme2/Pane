@@ -65,7 +65,8 @@ class DeleteAction extends AbstractAction
             } catch (ValidationException|SystemException $e) {
                 throw $e;
             } catch (\Exception $e) {
-                throw new SystemException($e->getMessage());
+                report($e);
+                throw new SystemException('The record could not be deleted.');
             }
         }
 
