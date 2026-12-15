@@ -23,14 +23,32 @@ class AppMaps
 {
     public const string SOURCE = 'install';
 
+    /**
+     * Maps already looked up in this request, by table name (null: no usable map).
+     * The service is scoped, and saving or deleting a map table or source calls forget().
+     *
+     * @var array<string, MapTable|null>
+     */
+    private array $tables = [];
+
     public function table(string $name): ?MapTable
     {
+        if (array_key_exists($name, $this->tables)) {
+            return $this->tables[$name];
+        }
+
         $map = MapTable::query()
             ->whereHas('source', fn ($query) => $query->where('name', self::SOURCE))
             ->where('name', $name)
             ->first();
 
-        return $map === null || $map->isSystem() ? null : $map;
+        return $this->tables[$name] = $map === null || $map->isSystem() ? null : $map;
+    }
+
+    /** Drops the maps looked up so far, after a map was saved or deleted. */
+    public function forget(): void
+    {
+        $this->tables = [];
     }
 
     /** The SQL name of the table a map describes. */

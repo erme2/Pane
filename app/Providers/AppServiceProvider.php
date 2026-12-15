@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Maps\MapSource;
+use App\Models\Maps\MapTable;
+use App\Services\AppMaps;
 use App\Support\Maps\TablePrefixes;
 use App\Support\ProductionConfigGuard;
 use App\Support\SessionCookieConfig;
@@ -41,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        $this->app->scoped(AppMaps::class);
+
+        $forget = fn () => $this->app->make(AppMaps::class)->forget();
+        foreach ([MapTable::class, MapSource::class] as $model) {
+            $model::saved($forget);
+            $model::deleted($forget);
+        }
     }
 }

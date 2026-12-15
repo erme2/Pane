@@ -79,6 +79,31 @@ class OwnerAccessTest extends TestCase
         $this->assertSame(0, DB::table('own_preferences')->count());
     }
 
+    public function test_a_request_looks_up_each_table_map_once(): void
+    {
+        $this->preferenceFor($this->owner, 'mine');
+        $this->actingAs($this->owner);
+
+        DB::enableQueryLog();
+        $this->getJson('/crud/preferences')->assertOk();
+        $lookups = collect(DB::getQueryLog())->filter(
+            fn (array $query): bool => str_contains($query['query'], 'maps_tables') && str_contains($query['query'], 'exists')
+        );
+        DB::disableQueryLog();
+
+        $this->assertCount(1, $lookups);
+    }
+
+    public function test_a_map_removed_after_a_request_is_not_served_stale(): void
+    {
+        $this->actingAs($this->owner);
+        $this->getJson('/crud/preferences')->assertOk();
+
+        $this->clearAppMaps();
+
+        $this->getJson('/crud/preferences')->assertForbidden();
+    }
+
     public function test_a_user_sees_and_changes_only_their_own_rows(): void
     {
         $mine = $this->preferenceFor($this->owner, 'mine');
