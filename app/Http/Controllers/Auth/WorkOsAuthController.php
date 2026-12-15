@@ -975,22 +975,24 @@ class WorkOsAuthController extends Controller
         $workOsUser = $authentication['user'] ?? [];
         $email = $this->normalizeEmail((string) ($workOsUser['email'] ?? ''));
 
-        $user = User::query()
-            ->where(function ($query) use ($workOsUser, $email): void {
-                if (filled($workOsUser['id'] ?? null)) {
-                    $query->where('workos_id', $workOsUser['id'])
-                        ->orWhere('email', $email);
+        if (filled($workOsUser['id'] ?? null)) {
+            $user = User::query()->where('workos_id', $workOsUser['id'])->lockForUpdate()->first();
 
-                    return;
-                }
+            if ($user instanceof User) {
+                return $user;
+            }
+        }
 
-                $query->where('email', $email);
-            })
-            ->lockForUpdate()
-            ->first();
+        $user = User::query()->where('email', $email)->lockForUpdate()->first();
 
         if (! $user instanceof User) {
             return $this->newOpenSignUpUser($workOsUser, $email);
+        }
+
+        // An account is linked by email only when WorkOS verified it, and an account that already
+        // belongs to another WorkOS user is never taken over.
+        if (($workOsUser['email_verified'] ?? false) !== true || filled($user->workos_id)) {
+            throw new InvalidArgumentException('An active account or invitation is required.');
         }
 
         return $user;
