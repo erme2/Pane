@@ -7,7 +7,11 @@ it when a map is saved (`App\Support\Maps\MapUiRules`) and returns it unchanged 
 keys works as before. An unknown key is refused with `422 validation_failed` and a
 message such as `Unknown key "colour". Allowed: label, help, ...` at the path of
 the object (`ui`, `ui.list`, `fields.0.ui`). Field names must be fields of the
-table. Text values are 1 to 255 characters.
+table, spelled exactly as the field is (`createdAt`, not `createdat`): a field name
+is the column name as it is in the database, 1 to 64 letters, digits or underscores,
+starting with a letter, and capitals are allowed (Pane#287). Two names that differ
+only in case are one column, so a map with both is refused as a duplicate. Table,
+query and parameter names stay lowercase. Text values are 1 to 255 characters.
 
 ## Table `ui`
 

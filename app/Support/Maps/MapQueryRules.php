@@ -20,7 +20,7 @@ class MapQueryRules
     private const string NAME = '/\A[a-z][a-z0-9_]{0,63}\z/';
 
     /** A field of the table, or `field.column` of a table joined through it. */
-    private const string FIELD = '/\A[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_]{0,63})?\z/';
+    private const string FIELD = '/\A[A-Za-z][A-Za-z0-9_]{0,63}(\.[A-Za-z][A-Za-z0-9_]{0,63})?\z/';
 
     private const int SORT_MAX_FIELDS = 2;
 

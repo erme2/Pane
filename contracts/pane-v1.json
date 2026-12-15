@@ -3337,7 +3337,7 @@
                 "description": "One mapped field name marked `sortable`, `-` prefixed for descending. Without it rows come in primary-key order. Any other value returns `400 invalid_request`.",
                 "schema": {
                     "type": "string",
-                    "pattern": "^-?[a-z][a-z0-9_]{0,63}$"
+                    "pattern": "^-?[A-Za-z][A-Za-z0-9_]{0,63}$"
                 }
             }
         },
@@ -5419,6 +5419,11 @@
                 "pattern": "^[a-z][a-z0-9_]{0,63}$",
                 "description": "Stable map name: 1-64 lowercase letters, digits or underscores, starting with a letter."
             },
+            "MapFieldName": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                "description": "Field name, the column name as it is in the database: 1-64 letters, digits or underscores, starting with a letter. Capitals are allowed; two names that differ only in case are one column."
+            },
             "MapVersion": {
                 "type": "integer",
                 "minimum": 0,
@@ -5449,13 +5454,13 @@
                             "columns": {
                                 "type": "array",
                                 "items": {
-                                    "$ref": "#/components/schemas/MapName"
+                                    "$ref": "#/components/schemas/MapFieldName"
                                 },
                                 "description": "Field names shown in list views, in order."
                             },
                             "default_sort": {
                                 "type": "string",
-                                "pattern": "^-?[a-z][a-z0-9_]{0,63}$",
+                                "pattern": "^-?[A-Za-z][A-Za-z0-9_]{0,63}$",
                                 "description": "Field name, prefixed with `-` for descending order."
                             }
                         },
@@ -5719,7 +5724,7 @@
                 ],
                 "properties": {
                     "name": {
-                        "$ref": "#/components/schemas/MapName"
+                        "$ref": "#/components/schemas/MapFieldName"
                     },
                     "type": {
                         "type": "string",
@@ -5924,7 +5929,7 @@
                 ],
                 "properties": {
                     "field": {
-                        "$ref": "#/components/schemas/MapName"
+                        "$ref": "#/components/schemas/MapFieldName"
                     },
                     "op": {
                         "type": "string",
@@ -5979,7 +5984,7 @@
             "DataRowValues": {
                 "type": "object",
                 "propertyNames": {
-                    "$ref": "#/components/schemas/MapName"
+                    "$ref": "#/components/schemas/MapFieldName"
                 },
                 "additionalProperties": {
                     "type": [
@@ -6208,7 +6213,7 @@
                     "field": {
                         "anyOf": [
                             {
-                                "$ref": "#/components/schemas/MapName"
+                                "$ref": "#/components/schemas/MapFieldName"
                             },
                             {
                                 "type": "null"
@@ -6260,7 +6265,7 @@
                         "$ref": "#/components/schemas/MapName"
                     },
                     "field": {
-                        "$ref": "#/components/schemas/MapName"
+                        "$ref": "#/components/schemas/MapFieldName"
                     },
                     "sql_table": {
                         "type": "string",

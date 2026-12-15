@@ -19,6 +19,11 @@ class MapRules
 
     private const string NAME = '/\A[a-z][a-z0-9_]{0,63}\z/';
 
+    /** A field is a column name as it is in the database, so it may have capitals (Pane#287). Tables stay lowercase. */
+    private const string FIELD_NAME = '/\A[A-Za-z][A-Za-z0-9_]{0,63}\z/';
+
+    private const string FIELD_NAME_MESSAGE = 'Use 1-64 letters, digits or underscores, starting with a letter.';
+
     /**
      * Checks a table map and returns it normalized (every key present, fields
      * numbered by position in the order given).
@@ -66,12 +71,13 @@ class MapRules
                 continue;
             }
             $fieldName = $field['name'] ?? null;
-            if (! is_string($fieldName) || ! preg_match(self::NAME, $fieldName)) {
-                $errors["$prefix.name"] = 'Use 1-64 lowercase letters, digits or underscores, starting with a letter.';
-            } elseif (isset($seen[$fieldName])) {
+            if (! is_string($fieldName) || ! preg_match(self::FIELD_NAME, $fieldName)) {
+                $errors["$prefix.name"] = self::FIELD_NAME_MESSAGE;
+            } elseif (isset($seen[strtolower($fieldName)])) {
+                // The database folds case: createdAt and createdat are one column.
                 $errors["$prefix.name"] = 'Duplicate field name.';
             } else {
-                $seen[$fieldName] = true;
+                $seen[strtolower($fieldName)] = true;
             }
             if (! in_array($field['type'] ?? null, self::FIELD_TYPES, true)) {
                 $errors["$prefix.type"] = 'One of: '.implode(', ', self::FIELD_TYPES).'.';
@@ -183,8 +189,9 @@ class MapRules
             $role = self::normalizeRole($members['role'], $errors);
         }
         foreach ($parts as $part) {
-            if (! isset($members[$part]) || ! is_string($members[$part]) || ! preg_match(self::NAME, $members[$part])) {
-                $errors["access.members.$part"] = 'Use 1-64 lowercase letters, digits or underscores, starting with a letter.';
+            $pattern = $part === 'table' ? self::NAME : self::FIELD_NAME;
+            if (! isset($members[$part]) || ! is_string($members[$part]) || ! preg_match($pattern, $members[$part])) {
+                $errors["access.members.$part"] = $part === 'table' ? 'Use 1-64 lowercase letters, digits or underscores, starting with a letter.' : self::FIELD_NAME_MESSAGE;
             } else {
                 $rule[$part] = $members[$part];
             }
@@ -195,7 +202,7 @@ class MapRules
         $names = array_column(is_array($fields) ? array_filter($fields, 'is_array') : [], 'name');
         $creator = null;
         if (array_key_exists('creator', $members)) {
-            if (! is_string($members['creator']) || ! preg_match(self::NAME, $members['creator']) || ! in_array($members['creator'], $names, true)) {
+            if (! is_string($members['creator']) || ! preg_match(self::FIELD_NAME, $members['creator']) || ! in_array($members['creator'], $names, true)) {
                 $errors['access.members.creator'] = 'Must be a field of this table.';
             } else {
                 $creator = $members['creator'];
@@ -230,8 +237,8 @@ class MapRules
             return null;
         }
         $key = $owner['key'];
-        if (! is_string($key) || ! preg_match(self::NAME, $key)) {
-            $errors['access.owner.key'] = 'Use 1-64 lowercase letters, digits or underscores, starting with a letter.';
+        if (! is_string($key) || ! preg_match(self::FIELD_NAME, $key)) {
+            $errors['access.owner.key'] = self::FIELD_NAME_MESSAGE;
 
             return null;
         }
@@ -260,7 +267,7 @@ class MapRules
             foreach (['field', 'read', 'edit'] as $part) {
                 $valid = $valid && isset($role[$part]) && is_string($role[$part]) && $role[$part] !== '' && strlen($role[$part]) <= 64;
             }
-            $valid = $valid && preg_match(self::NAME, $role['field']) && $role['read'] !== $role['edit'];
+            $valid = $valid && preg_match(self::FIELD_NAME, $role['field']) && $role['read'] !== $role['edit'];
         }
         if (! $valid) {
             $errors['access.members.role'] = 'Must be an object with a field name and different "read" and "edit" values (1-64 characters each).';
