@@ -240,17 +240,33 @@ class AppSettings
             throw new InvalidMapException(['file' => 'Must be a PNG, JPEG or WebP image.']);
         }
 
-        $path = Storage::disk(self::DISK)->putFileAs("settings/$key", $file, Str::uuid().'.'.self::IMAGE_TYPES[$mime]);
+        $disk = Storage::disk(self::DISK);
+        // Read before the write: a write that succeeds at this version replaces exactly this value.
+        $previous = $this->find($key)['value'];
+        $path = $disk->putFileAs("settings/$key", $file, Str::uuid().'.'.self::IMAGE_TYPES[$mime]);
         if (! is_string($path)) {
             throw new InvalidMapException(['file' => 'The image could not be stored.']);
         }
 
-        return $this->write($actor, $declaration, [
-            'path' => $path,
-            'url' => Storage::disk(self::DISK)->url($path),
-            'mime' => $mime,
-            'size' => (int) $file->getSize(),
-        ], $expectedVersion, $requestId);
+        try {
+            $setting = $this->write($actor, $declaration, [
+                'path' => $path,
+                'url' => $disk->url($path),
+                'mime' => $mime,
+                'size' => (int) $file->getSize(),
+            ], $expectedVersion, $requestId);
+        } catch (\Throwable $e) {
+            // The value was not written, so nothing refers to the new file.
+            $disk->delete($path);
+
+            throw $e;
+        }
+
+        if (is_array($previous) && is_string($previous['path'] ?? null) && $previous['path'] !== $path) {
+            $disk->delete($previous['path']);
+        }
+
+        return $setting;
     }
 
     /** @param  array<string, mixed>  $declaration */

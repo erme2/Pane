@@ -10,8 +10,10 @@ use App\Models\User;
 use App\Services\ApplicationRegistryService;
 use App\Services\AppSettings;
 use App\Support\PaneTable;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -191,10 +193,10 @@ class AppSettingsApiTest extends TestCase
         Storage::disk(AppSettings::DISK)->assertExists($path);
         $this->assertSame(Storage::disk(AppSettings::DISK)->url($path), $response->json('data.attributes.value.url'));
 
-        // A later upload keeps the old object.
+        // A later upload replaces the old object.
         $second = $this->upload('app.logo', UploadedFile::fake()->image('b.jpg', 20, 20), 1)->assertOk()
             ->assertJsonPath('data.attributes.value.mime', 'image/jpeg');
-        Storage::disk(AppSettings::DISK)->assertExists($path);
+        Storage::disk(AppSettings::DISK)->assertMissing($path);
         Storage::disk(AppSettings::DISK)->assertExists($second->json('data.attributes.value.path'));
 
         $this->send($this->makePaneUser(2), 'get', 'maps')
@@ -217,6 +219,25 @@ class AppSettingsApiTest extends TestCase
 
         $this->assertSame([], Storage::disk(AppSettings::DISK)->allFiles());
         $this->assertNull(DB::table(PaneTable::name(PaneTable::MAPS_SETTING_VALUES))->first());
+    }
+
+    public function test_a_version_conflict_during_the_write_leaves_no_new_file(): void
+    {
+        $first = $this->upload('app.logo', UploadedFile::fake()->image('a.png', 10, 10), 0)->assertOk()->json('data.attributes.value.path');
+
+        // Another administrator bumps the version after this upload passed the early version check.
+        $table = PaneTable::name(PaneTable::MAPS_SETTING_VALUES);
+        $bumped = false;
+        Event::listen(TransactionBeginning::class, function () use ($table, &$bumped): void {
+            if (! $bumped) {
+                $bumped = true;
+                DB::table($table)->where('key', 'app.logo')->update(['version' => 7]);
+            }
+        });
+
+        $this->upload('app.logo', UploadedFile::fake()->image('b.png', 10, 10), 1)->assertStatus(412);
+
+        $this->assertSame([$first], Storage::disk(AppSettings::DISK)->allFiles());
     }
 
     public function test_users_cannot_upload(): void
