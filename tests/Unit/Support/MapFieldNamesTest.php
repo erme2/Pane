@@ -53,6 +53,15 @@ class MapFieldNamesTest extends TestCase
         ]]])));
     }
 
+    public function test_the_ui_may_point_at_such_fields_but_only_as_spelled(): void
+    {
+        $ui = ['list' => ['columns' => ['createdAt', 'Phone_2'], 'default_sort' => '-createdAt', 'search' => ['Phone_2'], 'filters' => ['ownerId']]];
+        $this->assertSame([], $this->errorsOf($this->map(['ui' => $ui])));
+
+        $ui['list']['columns'] = ['createdat'];
+        $this->assertNotSame([], $this->errorsOf($this->map(['ui' => $ui])));
+    }
+
     public function test_the_table_and_its_members_table_stay_lowercase(): void
     {
         $this->assertArrayHasKey('name', $this->errorsOf($this->map(['name' => 'Contacts'])));
