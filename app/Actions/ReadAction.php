@@ -49,7 +49,7 @@ class ReadAction extends AbstractAction
         $scope = $this->memberScope($plot);
 
         // if we have a key, we are looking for a specific record
-        if ($key) {
+        if ($key !== null && $key !== '') {
             // and we want to validate the key
             $errors = Validator::make(
                 [$keyName => $key],

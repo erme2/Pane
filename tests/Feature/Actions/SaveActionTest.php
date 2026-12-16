@@ -4,6 +4,7 @@ namespace Tests\Feature\Actions;
 
 use App\Actions\SaveAction;
 use App\Exceptions\SystemException;
+use App\Exceptions\ValidationException;
 use App\Mappers\AbstractMapper;
 use App\Stories\StoryPlot;
 use Illuminate\Http\Response;
@@ -61,6 +62,16 @@ class SaveActionTest extends TestCase
                     $this->assertEquals($value, $plot->data[0]->$key);
             }
         }
+    }
+
+    public function test_create_refuses_an_unparseable_date(): void
+    {
+        $this->mockStoryPlot->requestData['data'] = [...self::VALID_TEST_TABLE_RECORD, 'test_date' => 'not a date'];
+        $this->mockStoryPlot->options['is_new_record'] = true;
+
+        // not saved as 1970-01-01
+        $this->expectException(ValidationException::class);
+        $this->action->exec(self::TEST_TABLE_NAME, $this->mockStoryPlot);
     }
 
     public function test_edit(): void
