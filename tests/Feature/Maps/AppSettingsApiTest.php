@@ -153,7 +153,8 @@ class AppSettingsApiTest extends TestCase
             ->first(fn (AuditEvent $event): bool => ($event->resource_ids['setting'] ?? null) === 'limits.items');
         $this->assertNotNull($event);
         $this->assertSame(['setting' => 'limits.items'], $event->resource_ids);
-        $this->assertSame(['from_version' => 0, 'to_version' => 1], $event->metadata);
+        // assertEquals: MySQL's JSON type reorders the keys.
+        $this->assertEquals(['from_version' => 0, 'to_version' => 1], $event->metadata);
         $this->assertStringNotContainsString('80', json_encode($event->metadata));
 
         $this->setValue('limits.items', 90, 0)->assertStatus(412)->assertJsonPath('error.code', 'version_conflict');
