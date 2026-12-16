@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use App\Services\ApplicationRegistryService;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Console\Command;
 use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Support\Facades\Auth;
@@ -53,12 +54,15 @@ class TestSession extends Command
 
         $application = $applications->configuredLatteApplication();
 
+        /** @var SessionGuard $guard */
+        $guard = Auth::guard('web');
+
         // The same keys a WorkOS sign-in leaves in the session.
         $session = $this->laravel->make('session')->driver();
         $session->setId(null);
         $session->start();
         $session->put([
-            Auth::guard('web')->getName() => $user->getAuthIdentifier(),
+            $guard->getName() => $user->getAuthIdentifier(),
             'pane_v1_application_id' => $application->getKey(),
             'pane_v1_application_session_version' => $application->session_version,
         ]);
