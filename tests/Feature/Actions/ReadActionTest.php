@@ -61,6 +61,15 @@ class ReadActionTest extends TestCase
         $this->assertEquals($this->expectedTotal, $plot->getPagination()['total']);
     }
 
+    public function test_key_zero_is_looked_up_not_listed(): void
+    {
+        // "0" is a key like any other: it must not fall back to listing the table.
+        $plot = $this->action->exec($this->table, $this->mockStoryPlot, '0');
+
+        $this->assertEquals(ResponseAlias::HTTP_NOT_FOUND, $plot->getStatus());
+        $this->assertSame([], $plot->data);
+    }
+
     /**
      * Run the test for executing the ReadAction with an invalid key, which should throw a ValidationException.
      *

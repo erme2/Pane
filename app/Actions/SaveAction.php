@@ -2,11 +2,13 @@
 
 namespace App\Actions;
 
+use App\Exceptions\RowVersionConflict;
 use App\Exceptions\SystemException;
 use App\Helpers\ActionHelper;
 use App\Stories\StoryPlot;
 use App\Support\Maps\MemberScope;
 use App\Support\Maps\ReportScope;
+use App\Support\RowEtag;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +55,7 @@ class SaveAction extends AbstractAction
 
         $scope = $this->memberScope($plot);
         $editorBefore = null;
+        $expectedEtag = $this->isCreate($plot) ? null : RowEtag::expected($plot->options['if_match'] ?? null);
 
         // is it create or update?
         if ($this->isCreate($plot)) {
@@ -64,7 +67,7 @@ class SaveAction extends AbstractAction
         } else {
             $primaryKey = $model->getKeyName();
             $key = $key ?? $plot->requestData['data'][$primaryKey];
-            if (empty($key)) {
+            if ($key === null || $key === '') {
                 throw new SystemException('No primary key to update', Response::HTTP_BAD_REQUEST);
             }
             $record = $this->scopedQuery($model, $plot, true)->find($key);
@@ -88,7 +91,14 @@ class SaveAction extends AbstractAction
         }
 
         try {
-            DB::transaction(function () use ($record, $scope, $plot, &$editorBefore): void {
+            $saved = DB::transaction(function () use ($record, $scope, $plot, $mapper, $expectedEtag, &$editorBefore): object {
+                // The stale check reads the row again under a lock, so two writers cannot both pass it (Pane#285).
+                if ($expectedEtag !== null) {
+                    $current = $record->newQuery()->lockForUpdate()->find($record->getKey());
+                    if ($current === null || RowEtag::of($mapper->extractFromModel($current)) !== $expectedEtag) {
+                        throw new RowVersionConflict;
+                    }
+                }
                 if ($scope instanceof MemberScope) {
                     $editorBefore = $scope->lockList($editorBefore);
                 }
@@ -100,8 +110,22 @@ class SaveAction extends AbstractAction
                 if ($scope instanceof MemberScope && $scope->keyIsPrimary && $this->isCreate($plot)) {
                     $scope->addCreator($record->getKey());
                 }
+
+                // Body and ETag come from one read inside the transaction, so a later writer cannot pair its ETag with this body.
+                $row = $mapper->extractFromModel($record);
+                if (! $this->isCreate($plot)) {
+                    $persisted = $record->newQuery()->find($record->getKey());
+                    if ($persisted !== null) {
+                        $row = $mapper->extractFromModel($persisted);
+                    }
+                }
+
+                return $row;
             });
-            $plot->data[] = $mapper->extractFromModel($record);
+            $plot->data[] = $saved;
+            if (! $this->isCreate($plot)) {
+                $plot->options['etag'] = RowEtag::of($saved);
+            }
         } catch (SystemException $e) {
             throw $e;
         } catch (\Exception $e) {

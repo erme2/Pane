@@ -252,6 +252,13 @@ response envelope. See [crud-authentication.md](crud-authentication.md). No new
 subject or capability is added to it other than through the planned map-driven
 CRUD work.
 
+Row versions (Pane#285): `GET /crud/{subject}/{key}` and a successful `PUT` send a
+strong `ETag` (`"row-<hash>"`, made from the row as the read returns it; lists send
+none). A `PUT` with `If-Match` set to that `ETag` is applied only if the row is still
+the same: otherwise `412` and nothing is written (the check re-reads the row under a
+lock). A malformed `If-Match` is `400`. `If-Match` is optional here, so a `PUT` without
+it is last-write-wins as before, and `POST` and `DELETE` ignore it.
+
 On the CRUD route a `POST`/`PUT` that names a column the table's map doesn't
 declare is refused with `422` and nothing is written (keys starting with `_` are
 ignored). A list `GET` takes a small query language (Pane#223, Pane#224), with one join level and no

@@ -41,6 +41,14 @@ class DeleteActionTest extends TestCase
         }
     }
 
+    public function test_key_zero_is_a_key_not_a_missing_key(): void
+    {
+        // "0" is looked up like any other key: nothing has it, so the answer is 404, not "Key is required".
+        $plot = $this->action->exec($this->table, $this->mockStoryPlot, '0');
+        $this->assertEquals(ResponseAlias::HTTP_NOT_FOUND, $plot->getStatus());
+        $this->assertEquals($this->expectedTotal, DB::table($this->table)->count());
+    }
+
     public function test_with_invalid_key()
     {
         try {

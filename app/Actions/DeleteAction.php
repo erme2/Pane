@@ -25,7 +25,7 @@ class DeleteAction extends AbstractAction
         $model = $this->getModel($subject);
         $keyName = $model->getPrimaryKey($subject);
 
-        if (empty($key)) {
+        if ($key === null || $key === '') {
             throw new SystemException('Key is required', Response::HTTP_BAD_REQUEST);
         } else {
             try {

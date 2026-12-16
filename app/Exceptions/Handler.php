@@ -81,6 +81,9 @@ class Handler extends ExceptionHandler
             case $e instanceof SystemException:
             default:
                 $content['data']['message'] = $e->getMessage();
+                if ($e instanceof RowVersionConflict) {
+                    $content['data']['code'] = RowVersionConflict::ERROR_CODE;
+                }
                 if (config('app.debug') && config('app.env') !== 'production') {
                     $content['data']['file'] = $e->getFile();
                     $content['data']['line'] = $e->getLine();

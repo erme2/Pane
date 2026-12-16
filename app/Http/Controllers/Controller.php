@@ -167,7 +167,14 @@ HTML;
      */
     public function runStory(Request $request, string $story, string $subject, $key = null): Response
     {
-        return $this->success($this->prepareStory($request, $story, $subject)->run($subject, $key));
+        $plot = $this->prepareStory($request, $story, $subject)->run($subject, $key);
+        $response = $this->success($plot);
+        // A single row read, and an update, tell the caller the row's version (Pane#285).
+        if (isset($plot->options['etag'])) {
+            $response->header('ETag', $plot->options['etag']);
+        }
+
+        return $response;
     }
 
     /**
@@ -208,6 +215,7 @@ HTML;
         $storyName = $story;
 
         $story = $this->loadStory($request, $story);
+        $story->plot->options['if_match'] = $request->header('If-Match');
         if ($scope !== null) {
             $story->plot->options['member_scope'] = $scope;
         }
