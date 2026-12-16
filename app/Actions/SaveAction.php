@@ -47,7 +47,7 @@ class SaveAction extends AbstractAction
         } else {
             $primaryKey = $model->getKeyName();
             $key = $key ?? $plot->requestData['data'][$primaryKey];
-            if (empty($key)) {
+            if ($key === null || $key === '') {
                 throw new SystemException('No primary key to update', Response::HTTP_BAD_REQUEST);
             }
             $record = $this->scopedQuery($model, $plot, true)->find($key);

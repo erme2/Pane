@@ -3,6 +3,7 @@
 namespace App\Helpers;
 
 use App\Exceptions\SystemException;
+use App\Exceptions\ValidationException;
 use App\Mappers\AbstractMapper;
 use App\Models\Field;
 use Illuminate\Database\Eloquent\Collection;
@@ -84,6 +85,7 @@ trait MapperHelper
      * @param  bool  $isCreate
      *
      * @throws SystemException
+     * @throws ValidationException
      */
     public function fillModel(Model $model, array $data): Model
     {
@@ -111,7 +113,11 @@ trait MapperHelper
                         $model->{$field->name} = (bool) $data[$field->name];
                         break;
                     case 'date':
-                        $model->{$field->name} = date('Y-m-d H:i:s', strtotime($data[$field->name]));
+                        $timestamp = strtotime((string) $data[$field->name]);
+                        if ($timestamp === false) {
+                            throw new ValidationException([$field->name => ['The '.$field->name.' is not a valid date.']]);
+                        }
+                        $model->{$field->name} = date('Y-m-d H:i:s', $timestamp);
                         break;
                     case 'number':
                         $model->{$field->name} = (float) $data[$field->name];
