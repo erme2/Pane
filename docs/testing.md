@@ -110,7 +110,9 @@ php artisan migrate --env=testing --force
 php artisan migrate --env=testing --force --path=/database/migrations/test
 php artisan db:seed --env=testing --force --class=TestTableSeeder
 php artisan test --env=testing --group=locks
-``` Each test creates its own database and drops it afterwards.
+```
+
+Each test creates its own database and drops it afterwards.
 
 ## Non-SQLite Runs
 
