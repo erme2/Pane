@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\PaneTable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -240,17 +241,43 @@ class AppSettings
             throw new InvalidMapException(['file' => 'Must be a PNG, JPEG or WebP image.']);
         }
 
-        $path = Storage::disk(self::DISK)->putFileAs("settings/$key", $file, Str::uuid().'.'.self::IMAGE_TYPES[$mime]);
+        $disk = Storage::disk(self::DISK);
+        // Read before the write: a write that succeeds at this version replaces exactly this value.
+        $previous = $this->find($key)['value'];
+        $path = $disk->putFileAs("settings/$key", $file, Str::uuid().'.'.self::IMAGE_TYPES[$mime]);
         if (! is_string($path)) {
             throw new InvalidMapException(['file' => 'The image could not be stored.']);
         }
 
-        return $this->write($actor, $declaration, [
-            'path' => $path,
-            'url' => Storage::disk(self::DISK)->url($path),
-            'mime' => $mime,
-            'size' => (int) $file->getSize(),
-        ], $expectedVersion, $requestId);
+        try {
+            $setting = $this->write($actor, $declaration, [
+                'path' => $path,
+                'url' => $disk->url($path),
+                'mime' => $mime,
+                'size' => (int) $file->getSize(),
+            ], $expectedVersion, $requestId);
+        } catch (\Throwable $e) {
+            // The value was not written, so nothing refers to the new file.
+            try {
+                $disk->delete($path);
+            } catch (\Throwable $cleanup) {
+                // Keep the original failure (for example a version conflict); the orphan is logged.
+                Log::warning('Could not delete the new setting image after a failed write; it is orphaned.', ['key' => $key, 'path' => $path, 'error' => $cleanup->getMessage()]);
+            }
+
+            throw $e;
+        }
+
+        if (is_array($previous) && is_string($previous['path'] ?? null) && $previous['path'] !== $path) {
+            // The new value is committed; a failed cleanup must not turn the answer into an error.
+            try {
+                $disk->delete($previous['path']);
+            } catch (\Throwable $e) {
+                Log::warning('Could not delete the replaced setting image; it is orphaned.', ['key' => $key, 'path' => $previous['path'], 'error' => $e->getMessage()]);
+            }
+        }
+
+        return $setting;
     }
 
     /** @param  array<string, mixed>  $declaration */
