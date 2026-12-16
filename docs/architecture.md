@@ -45,7 +45,7 @@ flowchart LR
 | Area | Authoritative locations | Responsibility |
 | --- | --- | --- |
 | HTTP routes | `routes/web.php` | Public auth and release routes, the `/api/v1` routes, and the legacy dynamic story/subject routes |
-| Versioned auth and session | `app/Http/Controllers/Auth/WorkOsAuthController.php`, `app/Services/WorkOsService.php` | OAuth state, code exchange, user sync, Laravel session, logout URL |
+| Versioned auth and session | `app/Http/Controllers/Auth/WorkOsAuthController.php`, `app/Services/WorkOsService.php`, `app/Services/WorkOsUserSync.php` | OAuth state, code exchange, user sync, Laravel session, logout URL |
 | Administrator invitations | `app/Http/Controllers/PaneAdminInvitationController.php`, `app/Services/PaneAdminLifecycleService.php`, `app/Models/PaneAdminInvitation.php` | Invite, list and revoke administrators; first administrator through `pane:bootstrap-admin` |
 | Maps read API | `app/Http/Controllers/MapReadController.php`, `app/Services/MapReader.php` | `GET /api/v1/maps` and `GET /api/v1/maps/{source}/{table}` |
 | Maps admin API | `app/Http/Controllers/MapAdminController.php`, `app/Services/MapAdminService.php` | Edit table maps, the menu and the function switches, audited, never DDL |
