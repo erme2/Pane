@@ -258,7 +258,12 @@ class AppSettings
             ], $expectedVersion, $requestId);
         } catch (\Throwable $e) {
             // The value was not written, so nothing refers to the new file.
-            $disk->delete($path);
+            try {
+                $disk->delete($path);
+            } catch (\Throwable $cleanup) {
+                // Keep the original failure (for example a version conflict); the orphan is logged.
+                Log::warning('Could not delete the new setting image after a failed write; it is orphaned.', ['key' => $key, 'path' => $path, 'error' => $cleanup->getMessage()]);
+            }
 
             throw $e;
         }

@@ -258,6 +258,30 @@ class AppSettingsApiTest extends TestCase
         $this->assertSame([$first], Storage::disk(AppSettings::DISK)->allFiles());
     }
 
+    public function test_a_failed_delete_after_a_failed_write_keeps_the_original_error(): void
+    {
+        $this->upload('app.logo', UploadedFile::fake()->image('a.png', 10, 10), 0)->assertOk();
+
+        $table = PaneTable::name(PaneTable::MAPS_SETTING_VALUES);
+        $bumped = false;
+        Event::listen(TransactionBeginning::class, function () use ($table, &$bumped): void {
+            if (! $bumped) {
+                $bumped = true;
+                DB::table($table)->where('key', 'app.logo')->update(['version' => 7]);
+            }
+        });
+
+        $disk = \Mockery::mock(Storage::disk(AppSettings::DISK))->makePartial();
+        /** @var Expectation $delete */
+        $delete = $disk->shouldReceive('delete');
+        $delete->andThrow(new \RuntimeException('r2 down'));
+        Storage::set(AppSettings::DISK, $disk);
+        Log::shouldReceive('warning')->once();
+
+        $this->upload('app.logo', UploadedFile::fake()->image('b.png', 10, 10), 1)
+            ->assertStatus(412)->assertJsonPath('error.code', 'version_conflict');
+    }
+
     public function test_users_cannot_upload(): void
     {
         $this->actingAs($this->makePaneUser(2));
