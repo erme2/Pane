@@ -106,7 +106,9 @@ SQLite ignores `lockForUpdate`, so a removed lock or conditional update passes t
 ```bash
 docker run -d --rm --name pane-it-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=pane_locks -p 33061:3306 mysql:8.4
 export DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=33061 DB_DATABASE=pane_locks DB_USERNAME=root DB_PASSWORD=root
-./bash/refresh.sh -c yes -t yes -s yes -v no -o no -f testing
+php artisan migrate --env=testing --force
+php artisan migrate --env=testing --force --path=/database/migrations/test
+php artisan db:seed --env=testing --force --class=TestTableSeeder
 php artisan test --env=testing --group=locks
 ``` Each test creates its own database and drops it afterwards.
 

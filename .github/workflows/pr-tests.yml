@@ -153,5 +153,8 @@ jobs:
           DB_PASSWORD: root
         run: |
           php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "root"); $pdo->exec("CREATE DATABASE IF NOT EXISTS pane_locks");'
-          ./bash/refresh.sh -c yes -t yes -s yes -v no -o no -f testing
+          # refresh.sh sources .env.testing and would reset the connection to SQLite, so migrate directly.
+          php artisan migrate --env=testing --force
+          php artisan migrate --env=testing --force --path=/database/migrations/test
+          php artisan db:seed --env=testing --force --class=TestTableSeeder
           php artisan test --env=testing --group=locks
