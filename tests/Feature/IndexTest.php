@@ -36,6 +36,19 @@ class IndexTest extends TestCase
             ->assertSee('<link rel="apple-touch-icon" href="/apple-touch-icon.png">', false);
     }
 
+    public function test_every_file_the_docs_load_from_outside_is_pinned_and_has_a_hash(): void
+    {
+        $html = (string) $this->get('/docs')->getContent();
+        preg_match_all('#<(?:script|link)\b[^>]*(?:src|href)="https?://[^"]*"[^>]*>#i', $html, $tags);
+
+        $this->assertCount(2, $tags[0]);
+        foreach ($tags[0] as $tag) {
+            $this->assertMatchesRegularExpression('#@\d+\.\d+\.\d+/#', $tag, 'pin an exact version');
+            $this->assertStringContainsString('integrity="sha384-', $tag);
+            $this->assertStringContainsString('crossorigin="anonymous"', $tag);
+        }
+    }
+
     public function test_pane_icon_files_are_published(): void
     {
         $this->assertFileExists(public_path('icon.svg'));
