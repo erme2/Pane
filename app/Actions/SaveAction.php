@@ -7,6 +7,7 @@ use App\Helpers\ActionHelper;
 use App\Stories\StoryPlot;
 use App\Support\Maps\MemberScope;
 use App\Support\Maps\ReportScope;
+use App\Support\RowEtag;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
@@ -36,6 +37,7 @@ class SaveAction extends AbstractAction
 
         $scope = $this->memberScope($plot);
         $editorBefore = null;
+        $expectedEtag = $this->isCreate($plot) ? null : RowEtag::expected($plot->options['if_match'] ?? null);
 
         // is it create or update?
         if ($this->isCreate($plot)) {
@@ -71,7 +73,14 @@ class SaveAction extends AbstractAction
         }
 
         try {
-            DB::transaction(function () use ($record, $scope, $plot, &$editorBefore): void {
+            DB::transaction(function () use ($record, $scope, $plot, $mapper, $expectedEtag, &$editorBefore): void {
+                // The stale check reads the row again under a lock, so two writers cannot both pass it (Pane#285).
+                if ($expectedEtag !== null) {
+                    $current = $record->newQuery()->lockForUpdate()->find($record->getKey());
+                    if ($current === null || RowEtag::of($mapper->extractFromModel($current)) !== $expectedEtag) {
+                        throw new SystemException('The resource version does not match the If-Match header.', Response::HTTP_PRECONDITION_FAILED);
+                    }
+                }
                 if ($scope instanceof MemberScope) {
                     $editorBefore = $scope->lockList($editorBefore);
                 }
@@ -85,6 +94,12 @@ class SaveAction extends AbstractAction
                 }
             });
             $plot->data[] = $mapper->extractFromModel($record);
+            if (! $this->isCreate($plot)) {
+                $saved = $record->newQuery()->find($record->getKey());
+                if ($saved !== null) {
+                    $plot->options['etag'] = RowEtag::of($mapper->extractFromModel($saved));
+                }
+            }
         } catch (SystemException $e) {
             throw $e;
         } catch (\Exception $e) {

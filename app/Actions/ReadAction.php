@@ -10,6 +10,7 @@ use App\Services\AppMaps;
 use App\Stories\StoryPlot;
 use App\Support\Maps\MemberScope;
 use App\Support\Maps\RowScope;
+use App\Support\RowEtag;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -62,6 +63,7 @@ class ReadAction extends AbstractAction
                     $record = $this->scopedQuery($model, $plot)->find($key);
                     if ($record) {
                         $plot->data[] = $mapper->extractFromModel($record);
+                        $plot->options['etag'] = RowEtag::of($plot->data[0]);
                     } elseif ($scope !== null) {
                         // Same answer for a row that is missing and a row the user isn't a member of.
                         throw $scope->forbidden();
