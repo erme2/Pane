@@ -61,6 +61,7 @@ class RowEtagTest extends TestCase
         $loser = $this->withHeaders(['If-Match' => $stale])->put($this->endpoint, $this->changed('etag loser'));
 
         $loser->assertStatus(Response::HTTP_PRECONDITION_FAILED);
+        $loser->assertJsonPath('data.code', 'version_conflict');
         $this->assertSame('etag winner', $this->get($this->endpoint)->json('data.0.name'));
     }
 
