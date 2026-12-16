@@ -9,6 +9,7 @@ use App\Stories\StoryPlot;
 use App\Support\Maps\MemberScope;
 use App\Support\Maps\ReportScope;
 use App\Support\RowEtag;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
@@ -22,12 +23,28 @@ class SaveAction extends AbstractAction
     use ActionHelper;
 
     /**
+     * A database error is logged, and the caller gets a fixed message (no SQL, table or column names).
+     *
      * This action will save every record in the plot->data array,
      * using the array keys to connect the data to the correct model.
      *
      * @throws SystemException
      */
     public function exec(string $subject, StoryPlot $plot, mixed $key = null): StoryPlot
+    {
+        try {
+            return $this->save($subject, $plot, $key);
+        } catch (QueryException $e) {
+            report($e);
+            throw new SystemException('The record could not be saved.');
+        }
+    }
+
+    /**
+     * @throws QueryException
+     * @throws SystemException
+     */
+    private function save(string $subject, StoryPlot $plot, mixed $key): StoryPlot
     {
         // no data no party
         if (empty($plot->requestData['data'])) {
@@ -112,7 +129,8 @@ class SaveAction extends AbstractAction
         } catch (SystemException $e) {
             throw $e;
         } catch (\Exception $e) {
-            throw new SystemException($e->getMessage());
+            report($e);
+            throw new SystemException('The record could not be saved.');
         }
 
         return $plot;

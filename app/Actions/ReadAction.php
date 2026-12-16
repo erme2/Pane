@@ -14,6 +14,7 @@ use App\Support\RowEtag;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -38,10 +39,27 @@ class ReadAction extends AbstractAction
     private const SQL_OPERATORS = ['eq' => '=', 'ne' => '<>', 'gt' => '>', 'gte' => '>=', 'lt' => '<', 'lte' => '<='];
 
     /**
+     * A database error is logged, and the caller gets a fixed message (no SQL, table or column names).
+     *
      * @throws SystemException
      * @throws ValidationException
      */
     public function exec(string $subject, StoryPlot $plot, mixed $key = null): StoryPlot
+    {
+        try {
+            return $this->read($subject, $plot, $key);
+        } catch (QueryException $e) {
+            report($e);
+            throw new SystemException('The record could not be read.');
+        }
+    }
+
+    /**
+     * @throws QueryException
+     * @throws SystemException
+     * @throws ValidationException
+     */
+    private function read(string $subject, StoryPlot $plot, mixed $key): StoryPlot
     {
         $mapper = $this->getMapper($subject);
         $model = $this->getModel($subject);
@@ -73,7 +91,8 @@ class ReadAction extends AbstractAction
                 } catch (SystemException $e) {
                     throw $e;
                 } catch (\Exception $e) {
-                    throw new SystemException($e->getMessage());
+                    report($e);
+                    throw new SystemException('The record could not be read.');
                 }
             }
         } else {
