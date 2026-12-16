@@ -9,6 +9,7 @@ use App\Services\AuditEventService;
 use App\Services\DeviceTokenService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /** Native-client (iOS and Android) authentication with per-device bearer tokens (Pane#130). */
@@ -219,6 +220,7 @@ class NativeAuthTest extends TestCase
         $this->withHeaders(['Authorization' => 'Bearer '.$data['access_token']])->getJson('/api/v1/session')->assertUnauthorized();
     }
 
+    #[Group('locks')]
     public function test_refresh_rotates_both_tokens_and_the_old_refresh_token_stops_working(): void
     {
         $this->member();
@@ -238,6 +240,7 @@ class NativeAuthTest extends TestCase
         $this->assertSame(1, DeviceToken::query()->count());
     }
 
+    #[Group('locks')]
     public function test_reusing_a_replaced_refresh_token_signs_the_device_out(): void
     {
         $this->member();
@@ -254,6 +257,7 @@ class NativeAuthTest extends TestCase
         $this->postJson('/api/v1/auth/native/refresh', ['refresh_token' => $new['refresh_token']])->assertUnauthorized();
     }
 
+    #[Group('locks')]
     public function test_replaying_an_older_ancestor_after_several_rotations_signs_the_device_out_and_is_audited(): void
     {
         $this->member();

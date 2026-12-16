@@ -34,6 +34,16 @@ class CiWorkflowTest extends TestCase
         $this->assertStringContainsString("--filter='RealPrefixUnprefixedTablesTest|SweeglyCrudTest' --fail-on-skipped", $workflow);
     }
 
+    public function test_pr_workflow_runs_the_locks_group_on_mysql_only(): void
+    {
+        $workflow = file_get_contents(dirname(__DIR__, 2).'/.github/workflows/pr-tests.yml');
+
+        $this->assertIsString($workflow);
+        $this->assertStringContainsString("if: \${{ matrix.engine == 'mysql' }}", $workflow);
+        $this->assertStringContainsString('DB_CONNECTION: mysql', $workflow);
+        $this->assertStringContainsString('php artisan test --env=testing --group=locks', $workflow);
+    }
+
     public function test_tag_workflow_tags_merged_prs_after_tests_one_at_a_time(): void
     {
         $workflow = file_get_contents(dirname(__DIR__, 2).'/.github/workflows/tag-main.yml');

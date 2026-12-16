@@ -97,7 +97,18 @@ PANE_IT_DB_ENGINE=mysql PANE_IT_DB_HOST=127.0.0.1 PANE_IT_DB_PORT=33061 PANE_IT_
   php artisan test --env=testing --filter='RealPrefixUnprefixedTablesTest|SweeglyCrudTest'
 ```
 
-Use `mariadb:11.4` and `PANE_IT_DB_ENGINE=mariadb` for MariaDB. Each test creates its own database and drops it afterwards.
+Use `mariadb:11.4` and `PANE_IT_DB_ENGINE=mariadb` for MariaDB.
+
+### Lock and race tests on MySQL
+
+SQLite ignores `lockForUpdate`, so a removed lock or conditional update passes the normal run. The tests that cover the lock code (list members in `MemberRolesTest`, refresh-token rotation in `NativeAuthTest`, message claims in `MessageQueueTest`, setting versions in `AppSettingsApiTest`) carry `#[Group('locks')]`. On every PR the MySQL `integration` job runs `php artisan test --env=testing --group=locks` again, with the default connection pointed at the MySQL service. It is an extra step in the existing job, so there is no new job start-up, only about 1-2 minutes of test time. MariaDB keeps the prefix tests only. Tag a new test that depends on a lock with the same group. Locally:
+
+```bash
+docker run -d --rm --name pane-it-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=pane_locks -p 33061:3306 mysql:8.4
+export DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=33061 DB_DATABASE=pane_locks DB_USERNAME=root DB_PASSWORD=root
+./bash/refresh.sh -c yes -t yes -s yes -v no -o no -f testing
+php artisan test --env=testing --group=locks
+``` Each test creates its own database and drops it afterwards.
 
 ## Non-SQLite Runs
 

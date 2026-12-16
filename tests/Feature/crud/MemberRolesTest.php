@@ -11,12 +11,14 @@ use App\Services\MapStore;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /**
  * Read and edit roles on the members rule (Pane#195): list_members.role says
  * whether a member only reads or also writes.
  */
+#[Group('locks')]
 class MemberRolesTest extends TestCase
 {
     private User $owner;

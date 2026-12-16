@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -32,6 +33,7 @@ class FakeChannel implements MessageChannel
     }
 }
 
+#[Group('locks')]
 class MessageQueueTest extends TestCase
 {
     protected function setUp(): void

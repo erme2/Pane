@@ -19,12 +19,14 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Mockery\Expectation;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /**
  * App settings (Pane#158): declarations, defaults, edit rights, public exposure
  * through the maps bootstrap, and image upload validation against a fake disk.
  */
+#[Group('locks')]
 class AppSettingsApiTest extends TestCase
 {
     private ApplicationRegistration $application;
