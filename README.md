@@ -75,6 +75,19 @@ use that app's documented hostname, for example `https://latte.localhost`.
 
 Pane keeps isolated unit tests under `tests/Unit` and database-backed integration or request tests under `tests/Feature`. See [Testing](docs/testing.md) for the suite contract, testing environment, and database refresh workflow.
 
+### Signing in from a browser test
+
+On a local or testing install, `pane:test-session` signs a test user in without WorkOS:
+
+```bash
+PANE_TEST_LOGIN=true php artisan pane:test-session --role=admin
+```
+
+It prints `{"name": ..., "value": ...}`: add that cookie to the headless browser for Pane's host
+(the frontend's own host when it proxies Pane). It refuses any other `APP_ENV`, and there is no web
+route. The install needs `SESSION_DRIVER` `file` or `database`, and the command must run where the
+served app keeps its sessions (inside the same container).
+
 ## Installing an app's data folder
 
 `php artisan app:install <path>` runs an app's migrations and maps under

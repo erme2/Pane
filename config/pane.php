@@ -5,6 +5,9 @@ use App\Messages\WebPushChannel;
 
 return [
 
+    // Lets `pane:test-session` sign a test user in (Pane#299). It also needs APP_ENV local or testing.
+    'test_login' => (bool) env('PANE_TEST_LOGIN', false),
+
     'signup' => [
         // Open sign-up: an unknown, WorkOS-verified email becomes a standard user without an invitation.
         // Off by default; changed by a deploy (environment or config), never through the API.
