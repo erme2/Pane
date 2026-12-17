@@ -7,8 +7,10 @@ use App\Models\DeviceToken;
 use App\Models\User;
 use App\Services\AuditEventService;
 use App\Services\DeviceTokenService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 /** Native-client (iOS and Android) authentication with per-device bearer tokens (Pane#130). */
@@ -219,6 +221,7 @@ class NativeAuthTest extends TestCase
         $this->withHeaders(['Authorization' => 'Bearer '.$data['access_token']])->getJson('/api/v1/session')->assertUnauthorized();
     }
 
+    #[Group('locks')]
     public function test_refresh_rotates_both_tokens_and_the_old_refresh_token_stops_working(): void
     {
         $this->member();
@@ -238,6 +241,7 @@ class NativeAuthTest extends TestCase
         $this->assertSame(1, DeviceToken::query()->count());
     }
 
+    #[Group('locks')]
     public function test_reusing_a_replaced_refresh_token_signs_the_device_out(): void
     {
         $this->member();
@@ -254,6 +258,7 @@ class NativeAuthTest extends TestCase
         $this->postJson('/api/v1/auth/native/refresh', ['refresh_token' => $new['refresh_token']])->assertUnauthorized();
     }
 
+    #[Group('locks')]
     public function test_replaying_an_older_ancestor_after_several_rotations_signs_the_device_out_and_is_audited(): void
     {
         $this->member();
@@ -269,6 +274,31 @@ class NativeAuthTest extends TestCase
         $this->withHeaders(['Authorization' => 'Bearer '.$third['access_token']])->getJson('/api/v1/session')->assertUnauthorized();
         $this->postJson('/api/v1/auth/native/refresh', ['refresh_token' => $third['refresh_token']])->assertUnauthorized();
         $this->assertSame($before + 1, $reuseEvents());
+    }
+
+    /**
+     * Statement check, not a race test: on MySQL the token lookup must be issued FOR UPDATE, so two
+     * refreshes of one token cannot both rotate it. Removing the lock makes this fail.
+     */
+    #[Group('locks')]
+    public function test_refresh_looks_up_the_token_with_a_row_lock(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Row locks are only taken on MySQL.');
+        }
+
+        $this->member();
+        $data = $this->exchange();
+        $statements = [];
+        DB::listen(function ($query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+
+        $this->assertNotNull(app(DeviceTokenService::class)->refresh($data['refresh_token']));
+
+        $lookup = collect($statements)->first(fn (string $sql): bool => str_contains($sql, '`refresh_token_hash`'));
+        $this->assertNotNull($lookup, 'The refresh lookup was not run.');
+        $this->assertStringContainsString('for update', strtolower($lookup));
     }
 
     public function test_refresh_refuses_expired_unknown_malformed_and_inactive(): void
