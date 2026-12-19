@@ -20,7 +20,8 @@
       "fields": [
         { "name": "id", "type": "number", "primary": true },
         { "name": "list_id", "type": "number" },
-        { "name": "membership_id", "type": "string", "validations": [{ "rule": "max", "value": 36 }] }
+        { "name": "membership_id", "type": "string", "validations": [{ "rule": "max", "value": 36 }] },
+        { "name": "role", "type": "string", "validations": [{ "rule": "max", "value": 16 }] }
       ]
     },
     {

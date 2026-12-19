@@ -138,6 +138,7 @@ class AppMaps
             hideBlocked: $this->hideBlocked($subject, $map, $rule['hide_blocked'] ?? null),
             isMembersTable: ($rule['table'] ?? '') === $subject,
             displayName: $this->displayName($subject, $members, $membersUser, $rule['display_name'] ?? null, ($rule['table'] ?? '') === $subject),
+            managedBy: ($rule['table'] ?? '') === $subject ? $this->managedBy($subject, $rule['managed_by'] ?? null) : null,
         );
     }
 
@@ -159,6 +160,34 @@ class AppMaps
         }
 
         return ['key' => $key, 'user' => $user->name];
+    }
+
+    /**
+     * The `managed_by` option of a members rule on the members table itself (Pane#246): the parent table (`table`),
+     * its key (`key`) and the column that holds the owner's user uuid (`creator`). Fails closed on a column the maps
+     * don't describe.
+     *
+     * @return array{table: string, key: string, creator: string}|null
+     *
+     * @throws SystemException
+     */
+    private function managedBy(string $subject, mixed $rule): ?array
+    {
+        if (! is_array($rule)) {
+            return null;
+        }
+        $parent = $this->table((string) ($rule['table'] ?? ''));
+        $key = $parent === null ? null : $this->column($parent, (string) ($rule['key'] ?? ''));
+        $creator = $parent === null ? null : $this->column($parent, (string) ($rule['creator'] ?? ''));
+        if ($parent === null || $key === null || $creator === null) {
+            throw $this->misconfigured($subject, 'its managed_by rule is not in the maps');
+        }
+
+        return [
+            'table' => $this->sqlName($parent),
+            'key' => $key->sql_name ?? $key->name,
+            'creator' => $creator->sql_name ?? $creator->name,
+        ];
     }
 
     /**

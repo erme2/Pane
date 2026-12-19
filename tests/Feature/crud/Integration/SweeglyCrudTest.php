@@ -52,6 +52,8 @@ class SweeglyCrudTest extends TestCase
         ]]);
         config(['database.default' => 'sweegly_real', 'database.table_prefix' => 'pane_', 'database.app_table_prefix' => 'fixt_']);
         DB::purge('sweegly_real');
+        // The rules Pane ships for Sweegly's lists, roles and owner-only membership included (Pane#246).
+        config(['pane_access.tables' => (require base_path('config/pane_access.php'))['tables']]);
 
         Artisan::call('migrate', ['--force' => true]);
         $this->artisan('app:install', ['path' => base_path('tests/Fixtures/sweegly-data')])->assertSuccessful();
@@ -152,7 +154,7 @@ class SweeglyCrudTest extends TestCase
         $this->withCsrfToken()->deleteJson("/crud/lists/$listId")->assertForbidden();
         $this->withCsrfToken()->deleteJson("/crud/list_items/$itemId")->assertForbidden();
         $this->withCsrfToken()->postJson('/crud/list_items', ['list_id' => $listId, 'text' => 'Eggs', 'position' => 1])->assertForbidden();
-        $this->withCsrfToken()->postJson('/crud/list_members', ['list_id' => $listId, 'membership_id' => $this->other->uuid])->assertForbidden();
+        $this->withCsrfToken()->postJson('/crud/list_members', ['list_id' => $listId, 'membership_id' => $this->other->uuid, 'role' => 'read'])->assertForbidden();
 
         $this->assertSame('Groceries', DB::table('fixt_lists')->where('id', $listId)->value('name'));
         $this->assertSame(1, DB::table('fixt_list_items')->count());
@@ -164,12 +166,19 @@ class SweeglyCrudTest extends TestCase
         $listId = $this->listFor($this->owner, 'Groceries');
         $this->actingAs($this->owner);
 
-        $this->withCsrfToken()->postJson('/crud/list_members', ['list_id' => $listId, 'membership_id' => $this->other->uuid])
+        $this->withCsrfToken()->postJson('/crud/list_members', ['list_id' => $listId, 'membership_id' => $this->other->uuid, 'role' => 'read'])
             ->assertStatus(Response::HTTP_CREATED);
 
+        // The new member reads, cannot write list contents or other memberships (Pane#246), and may leave.
         $this->actingAs($this->other);
         $this->getJson("/crud/lists/$listId")->assertOk()->assertJsonPath('data.0.name', 'Groceries');
         $this->getJson('/crud/list_members')->assertOk()->assertJsonCount(2, 'data');
+        $this->withCsrfToken()->postJson('/crud/list_items', ['list_id' => $listId, 'text' => 'Eggs', 'position' => 1])->assertForbidden();
+        $ownerRow = (int) DB::table('fixt_list_members')->where('membership_id', $this->owner->uuid)->value('id');
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$ownerRow")->assertForbidden();
+        $ownRow = (int) DB::table('fixt_list_members')->where('membership_id', $this->other->uuid)->value('id');
+        $this->withCsrfToken()->deleteJson("/crud/list_members/$ownRow")->assertStatus(Response::HTTP_NO_CONTENT);
+        $this->assertSame(1, DB::table('fixt_list_members')->count());
     }
 
     public function test_maps_validations_reject_unknown_columns_and_wrong_types(): void
@@ -261,7 +270,7 @@ class SweeglyCrudTest extends TestCase
     private function listFor(User $user, string $name): int
     {
         $listId = DB::table('fixt_lists')->insertGetId(['name' => $name, 'created_by_membership_id' => $user->uuid]);
-        DB::table('fixt_list_members')->insert(['list_id' => $listId, 'membership_id' => $user->uuid]);
+        DB::table('fixt_list_members')->insert(['list_id' => $listId, 'membership_id' => $user->uuid, 'role' => 'edit']);
 
         return $listId;
     }

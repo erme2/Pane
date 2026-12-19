@@ -38,6 +38,11 @@ class DeleteAction extends AbstractAction
                 } else {
                     $record = $this->scopedQuery($model, $plot, true)->find($key);
                     $scope = $this->memberScope($plot);
+                    if ($record === null && $scope instanceof MemberScope && $scope->managesMembers()) {
+                        // A member who only reads may still leave the list: their own row, and nobody else's (Pane#246).
+                        $own = $this->scopedQuery($model, $plot, false)->find($key);
+                        $record = $own !== null && $scope->isOwnRow($own) ? $own : null;
+                    }
                     if ($scope instanceof ReportScope) {
                         $scope->assertCanDelete();
                     }
@@ -49,6 +54,7 @@ class DeleteAction extends AbstractAction
                         DB::transaction(function () use ($record, $scope, &$editorBefore): void {
                             if ($scope instanceof MemberScope) {
                                 $editorBefore = $scope->lockList($editorBefore);
+                                $scope->assertCanManageMembers('delete', $editorBefore['key'] ?? $scope->listKeyOf($record), $record);
                             }
                             $record->delete();
                             if ($scope instanceof MemberScope) {
