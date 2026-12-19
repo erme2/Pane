@@ -84,6 +84,7 @@ class SaveAction extends AbstractAction
                 $plot->requestData['data'] = $scope->onlyStatus($plot->requestData['data'], $record->getAttributes());
             }
         }
+        $listBefore = $scope instanceof MemberScope && $record !== null ? $scope->listKeyOf($record) : null;
         if ($record) {
             $record = $mapper->fillModel($record, $plot->requestData['data']);
         } else {
@@ -91,7 +92,7 @@ class SaveAction extends AbstractAction
         }
 
         try {
-            $saved = DB::transaction(function () use ($record, $scope, $plot, $mapper, $expectedEtag, &$editorBefore): object {
+            $saved = DB::transaction(function () use ($record, $scope, $plot, $mapper, $expectedEtag, $listBefore, &$editorBefore): object {
                 // The stale check reads the row again under a lock, so two writers cannot both pass it (Pane#285).
                 if ($expectedEtag !== null) {
                     $current = $record->newQuery()->lockForUpdate()->find($record->getKey());
@@ -101,6 +102,16 @@ class SaveAction extends AbstractAction
                 }
                 if ($scope instanceof MemberScope) {
                     $editorBefore = $scope->lockList($editorBefore);
+                    // Only the list owner changes who is on the list (Pane#246), checked under the list's lock.
+                    if ($this->isCreate($plot)) {
+                        $scope->assertCanManageMembers('create', $scope->listKeyOf($record));
+                    } else {
+                        $listNow = $editorBefore['key'] ?? $listBefore;
+                        $scope->assertCanManageMembers('update', $listNow);
+                        if ((string) $scope->listKeyOf($record) !== (string) $listNow) {
+                            $scope->assertCanManageMembers('update', $scope->listKeyOf($record));
+                        }
+                    }
                 }
                 $record->save();
                 if ($scope instanceof MemberScope) {

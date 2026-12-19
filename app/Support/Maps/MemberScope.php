@@ -54,7 +54,121 @@ final class MemberScope implements RowScope
          * @var array{key: string, user: string}|null
          */
         private readonly ?array $displayName = null,
+        /**
+         * On the members table (Pane#246): the parent table and its creator column (sql names). Only that creator,
+         * the list owner, may add, change or remove other members; any member may remove their own row, except the
+         * owner, who must hand the list over first. Null leaves membership changes to every editor.
+         *
+         * @var array{table: string, key: string, creator: string}|null
+         */
+        private readonly ?array $managedBy = null,
     ) {}
+
+    /** True when membership changes are limited to the list owner (Pane#246). */
+    public function managesMembers(): bool
+    {
+        return ! $this->unrestricted && $this->isMembersTable && $this->managedBy !== null;
+    }
+
+    /** True when the members row is the signed-in user's own membership. */
+    public function isOwnRow(Model $row): bool
+    {
+        return (string) $row->getAttribute($this->membersUser) === $this->userUuid;
+    }
+
+    /** The list key a members row belongs to. */
+    public function listKeyOf(Model $row): mixed
+    {
+        return $row->getAttribute($this->membersKey);
+    }
+
+    /**
+     * Inside the transaction of a change to a members row (Pane#246): the list's member rows are locked, so a
+     * handover cannot run between this check and the write, then the creator is read.
+     *
+     * @param  'create'|'update'|'delete'  $action
+     *
+     * @throws SystemException 403 when the user is not the owner, 409 when the owner would leave without a handover
+     */
+    public function assertCanManageMembers(string $action, mixed $listKey, ?Model $row = null): void
+    {
+        if (! $this->managesMembers() || $this->managedBy === null) {
+            return;
+        }
+        $own = $row !== null && $this->isOwnRow($row);
+        $isOwner = $this->isListOwner($listKey);
+        if ($action === 'delete' && $own) {
+            if ($isOwner) {
+                throw new SystemException('The list owner must hand the list over before leaving it', Response::HTTP_CONFLICT);
+            }
+
+            return;
+        }
+        if (! $isOwner) {
+            throw $this->forbidden('Only the list owner can change who is on the list');
+        }
+    }
+
+    private function isListOwner(mixed $listKey): bool
+    {
+        if (! is_scalar($listKey) || $listKey === '' || $this->managedBy === null) {
+            return false;
+        }
+        DB::table($this->membersTable)->where($this->membersKey, $listKey)->lockForUpdate()->get();
+
+        return DB::table($this->managedBy['table'])
+            ->where($this->managedBy['key'], $listKey)
+            ->where($this->managedBy['creator'], $this->userUuid)
+            ->exists();
+    }
+
+    /**
+     * Hands a list over to another member (Pane#246): the successor is promoted to edit if needed and becomes the
+     * creator, in one transaction. Member rows are locked first, as every other membership change does, so there is
+     * never a moment with no owner or no editor. The previous owner then leaves like any member.
+     *
+     * @return array{key: mixed, owner: string, role: string}
+     *
+     * @throws SystemException 403 not the owner, 404 no such list, 422 the successor is not another member
+     */
+    public function handOver(mixed $listKey, string $successor): array
+    {
+        if ($this->managedBy === null || ! $this->isMembersTable || $this->membersRole === null) {
+            throw new SystemException('This table has no ownership rule', Response::HTTP_NOT_FOUND);
+        }
+        $managedBy = $this->managedBy;
+
+        return DB::transaction(function () use ($listKey, $successor, $managedBy): array {
+            $members = DB::table($this->membersTable)->where($this->membersKey, $listKey)->lockForUpdate()->get();
+            $list = DB::table($managedBy['table'])->where($managedBy['key'], $listKey)->lockForUpdate()->first();
+            if ($list === null || $members->isEmpty()) {
+                // The same answer for a list that is missing and a list the user does not own.
+                throw $this->unrestricted
+                    ? new SystemException('List not found', Response::HTTP_NOT_FOUND)
+                    : $this->forbidden('Only the list owner can hand the list over');
+            }
+            $current = (string) $list->{$managedBy['creator']};
+            if (! $this->unrestricted && $current !== $this->userUuid) {
+                throw $this->forbidden('Only the list owner can hand the list over');
+            }
+            if ($successor === $current) {
+                throw new SystemException('The successor is already the owner', Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            $target = $members->first(fn (object $row): bool => (string) $row->{$this->membersUser} === $successor);
+            if ($target === null) {
+                throw new SystemException('The successor must be a member of the list', Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            if ((string) $target->{(string) $this->membersRole} !== $this->editValue) {
+                DB::table($this->membersTable)
+                    ->where($this->membersKey, $listKey)
+                    ->where($this->membersUser, $successor)
+                    ->update([(string) $this->membersRole => $this->editValue]);
+            }
+            DB::table($managedBy['table'])->where($managedBy['key'], $listKey)->update([$managedBy['creator'] => $successor]);
+
+            return ['key' => $listKey, 'owner' => $successor, 'role' => (string) $this->editValue];
+        });
+    }
 
     /**
      * The same rule for an administrator: it keeps the creator handling and
@@ -65,7 +179,7 @@ final class MemberScope implements RowScope
         return new self(
             $this->keyField, $this->keyIsPrimary, $this->membersTableHasRule, $this->membersTable,
             $this->membersKey, $this->membersUser, $this->userUuid, $this->membersRole,
-            $this->readValue, $this->editValue, $this->creatorField, true, null, $this->isMembersTable, $this->displayName,
+            $this->readValue, $this->editValue, $this->creatorField, true, null, $this->isMembersTable, $this->displayName, $this->managedBy,
         );
     }
 

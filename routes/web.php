@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\WorkOsAuthController;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\MapAdminController;
 use App\Http\Controllers\MapReadController;
+use App\Http\Controllers\MemberOwnershipController;
 use App\Http\Controllers\NativeDeviceController;
 use App\Http\Controllers\PaneAdminInvitationController;
 use App\Http\Controllers\PushSubscriptionController;
@@ -71,6 +72,7 @@ Route::prefix('/api/v1')->name('api.v1.')->group(function () {
             ->name('installation.user-invitations.destroy');
         Route::delete('/users/{userId}', [UserAnonymisationController::class, 'destroy'])
             ->name('users.anonymise');
+        Route::put('/members/{subject}/{key}/owner', [MemberOwnershipController::class, 'update'])->name('members.owner.update');
         Route::get('/push', [PushSubscriptionController::class, 'show'])->name('push.config');
         Route::get('/push/subscriptions', [PushSubscriptionController::class, 'list'])->name('push.subscriptions.index');
         Route::post('/push/subscriptions', [PushSubscriptionController::class, 'store'])->name('push.subscriptions.store');

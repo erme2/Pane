@@ -34,6 +34,11 @@ class ReportsAndBlocksTest extends TestCase
             $table->increments('id');
             $table->unsignedInteger('list_id');
             $table->string('membership_id');
+            $table->string('role')->default('edit');
+        });
+        Schema::create('rb_lists', function ($table): void {
+            $table->increments('id');
+            $table->string('created_by_membership_id')->nullable();
         });
         Schema::create('rb_items', function ($table): void {
             $table->increments('id');
@@ -327,6 +332,12 @@ class ReportsAndBlocksTest extends TestCase
             ['name' => 'id', 'type' => 'number', 'primary' => true],
             ['name' => 'list_id', 'type' => 'number'],
             ['name' => 'membership_id', 'type' => 'string'],
+            ['name' => 'role', 'type' => 'string'],
+        ]], 'test');
+        // The shipped rule names the owner column of the lists table (Pane#246).
+        app(MapStore::class)->saveTable('install', ['name' => 'lists', 'sql_name' => 'rb_lists', 'fields' => [
+            ['name' => 'id', 'type' => 'number', 'primary' => true],
+            ['name' => 'created_by_membership_id', 'type' => 'string', 'nullable' => true],
         ]], 'test');
         config(['pane_access.tables' => ['list_members' => (require base_path('config/pane_access.php'))['tables']['list_members']]]);
 
@@ -362,7 +373,7 @@ class ReportsAndBlocksTest extends TestCase
 
     private function dropTables(): void
     {
-        foreach (['rb_members', 'rb_items', 'rb_reports', 'rb_blocks'] as $table) {
+        foreach (['rb_members', 'rb_lists', 'rb_items', 'rb_reports', 'rb_blocks'] as $table) {
             Schema::dropIfExists($table);
         }
     }

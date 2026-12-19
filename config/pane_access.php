@@ -30,17 +30,24 @@ return [
         'shops' => ['read' => true],
         'offers' => ['read' => true],
         // Sweegly's lists: the one-hop members rules of data/maps/sweegly.json.
+        // Read and edit roles (Pane#246): list_members.role is `read` or `edit`. Needs the Sweegly data ref with
+        // erme2/sweegly#89 (the role column and map) installed first, or these tables answer 500.
         'lists' => ['members' => [
             'table' => 'list_members', 'key' => 'id', 'members_key' => 'list_id',
             'members_user' => 'membership_id', 'creator' => 'created_by_membership_id',
+            'role' => ['field' => 'role', 'read' => 'read', 'edit' => 'edit'],
         ]],
         'list_members' => ['members' => [
             'table' => 'list_members', 'key' => 'list_id', 'members_key' => 'list_id', 'members_user' => 'membership_id',
+            'role' => ['field' => 'role', 'read' => 'read', 'edit' => 'edit'],
+            // Only the list owner (lists.created_by_membership_id) adds, changes or removes other members.
+            'managed_by' => ['table' => 'lists', 'key' => 'id', 'creator' => 'created_by_membership_id'],
             // Adds each member's name to a read, for the block screen (Pane#260).
             'display_name' => 'display_name',
         ]],
         'list_items' => ['members' => [
             'table' => 'list_members', 'key' => 'list_id', 'members_key' => 'list_id', 'members_user' => 'membership_id',
+            'role' => ['field' => 'role', 'read' => 'read', 'edit' => 'edit'],
             // Pane sets the author from the signed-in member (Pane#260); ignored until the map has the column.
             'creator' => 'author_membership_id',
             // TODO(erme2/sweegly#41): add `hide_blocked` (author author_membership_id, table member_blocks, list list_id,
