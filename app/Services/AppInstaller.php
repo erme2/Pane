@@ -211,6 +211,7 @@ class AppInstaller
         }
 
         $this->checkAccessRules($tables);
+        $this->checkQueryJoins($tables);
 
         return $tables;
     }
@@ -252,6 +253,111 @@ class AppInstaller
                 }
             }
         }
+    }
+
+    /**
+     * A named query that joins must join to a mapped table, and what it filters or sorts on in that
+     * table must be readable there (Pane#238). The target is a table in these files or one already
+     * mapped. A missing target refuses the save: the run route would only answer HTTP 400 for it.
+     *
+     * @param  list<array<string, mixed>>  $tables
+     *
+     * @throws AppInstallException
+     */
+    private function checkQueryJoins(array $tables): void
+    {
+        $incoming = [];
+        foreach ($tables as $table) {
+            $incoming[$table['name']] = $table['fields'];
+            if ($table['sql_name'] !== null) {
+                $incoming[$table['sql_name']] ??= $table['fields'];
+            }
+        }
+        foreach ($tables as $table) {
+            $own = array_column($table['fields'], null, 'name');
+            foreach ($table['queries'] ?? [] as $query) {
+                $where = "The map \"{$table['name']}\", query \"{$query['name']}\"";
+                $targets = [];
+                foreach (array_filter(explode(',', (string) $query['join'])) as $joinField) {
+                    $targets[$joinField] = $this->joinTarget($own[$joinField] ?? [], $incoming);
+                    if ($targets[$joinField] === null) {
+                        throw new AppInstallException("$where joins \"$joinField\", which does not reference a mapped table with a primary key.");
+                    }
+                }
+                $used = array_column($query['filter'], 'field');
+                foreach (array_filter(explode(',', (string) $query['sort'])) as $sortField) {
+                    $used[] = ltrim($sortField, '-');
+                }
+                foreach (array_unique($used) as $field) {
+                    if (! str_contains($field, '.')) {
+                        continue;
+                    }
+                    [$joinField, $column] = explode('.', $field, 2);
+                    $joined = array_column($targets[$joinField] ?? [], null, 'name')[$column] ?? null;
+                    if ($joined === null || $joined['type'] === 'password') {
+                        throw new AppInstallException("$where uses \"$field\", but \"$column\" is not a readable field of the joined table.");
+                    }
+                }
+                foreach (array_filter(explode(',', (string) $query['sort'])) as $sortField) {
+                    $field = ltrim($sortField, '-');
+                    if (! str_contains($field, '.')) {
+                        continue;
+                    }
+                    [$joinField, $column] = explode('.', $field, 2);
+                    $joined = array_column($targets[$joinField], null, 'name')[$column];
+                    $rules = array_column($joined['validations'] ?? [], 'rule');
+                    if (empty($joined['index']) && empty($joined['primary']) && empty($joined['sortable']) && ! in_array('unique', $rules, true)) {
+                        throw new AppInstallException("$where sorts on \"$field\", but \"$column\" is not a sortable field of the joined table.");
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The fields of the table a field references through its `exists` rule, as ReadAction resolves a
+     * join: the target needs a primary key, and the rule may only name that key.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, list<array<string, mixed>>>  $incoming  fields of the tables in these files, by map name and SQL name
+     * @return list<array<string, mixed>>|null
+     */
+    private function joinTarget(array $field, array $incoming): ?array
+    {
+        if (($field['type'] ?? null) === 'password') {
+            return null;
+        }
+        foreach ($field['validations'] ?? [] as $validation) {
+            if (($validation['rule'] ?? null) !== 'exists' || ! is_string($validation['value'] ?? null)) {
+                continue;
+            }
+            [$name, $key] = array_pad(explode(',', $validation['value'], 2), 2, null);
+            $fields = $incoming[$name] ?? $this->installedFields($name);
+            $primary = collect($fields)->firstWhere('primary', true);
+            if ($fields !== null && $primary !== null && ($key === null || $key === $primary['name'])) {
+                return $fields;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<array<string, mixed>>|null the fields of a table already mapped, by map name or SQL name */
+    private function installedFields(string $name): ?array
+    {
+        $sources = MapSource::query()->where('name', self::SOURCE)->select('map_source_id');
+        $table = MapTable::query()->whereIn('map_source_id', $sources)
+            ->where(fn ($query) => $query->where('name', $name)->orWhere('sql_name', $name))
+            ->first();
+
+        return $table?->fields()->get()->map(fn ($field): array => [
+            'name' => $field->name,
+            'type' => $field->type,
+            'primary' => (bool) $field->primary,
+            'index' => (bool) $field->index,
+            'sortable' => (bool) $field->sortable,
+            'validations' => $field->validations ?? [],
+        ])->all();
     }
 
     /**
