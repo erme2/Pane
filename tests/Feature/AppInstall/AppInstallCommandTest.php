@@ -9,6 +9,7 @@ use App\Models\Maps\MapVersion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -51,7 +52,7 @@ class AppInstallCommandTest extends TestCase
         $this->assertSame(['20261117100001'], DB::table('fixt_schema_migrations')->pluck('version')->all());
         $map = MapTable::query()->where('name', 'fixt_lists_map')->firstOrFail();
         $this->assertSame('fixt_lists', $map->sql_name);
-        $this->assertSame(['id', 'name'], $map->fields()->pluck('name')->all());
+        $this->assertSame(['id', 'name', 'secret'], $map->fields()->pluck('name')->all());
         $this->assertSame(1, $map->version);
     }
 
@@ -216,6 +217,51 @@ class AppInstallCommandTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_a_query_that_joins_a_mapped_table_is_installed(): void
+    {
+        $this->maps(['tables' => [$this->listsMap(), $this->itemsMap([['name' => 'q', 'join' => 'list_id', 'filter' => [['field' => 'list_id.name', 'value' => 'x']], 'sort' => '-list_id.id']])]]);
+
+        $this->artisan('app:install', ['path' => $this->folder])->assertSuccessful();
+
+        $this->assertSame(1, MapTable::query()->where('name', 'fixt_items_map')->count());
+    }
+
+    public function test_a_query_that_joins_an_already_mapped_table_is_installed(): void
+    {
+        $this->artisan('app:install', ['path' => $this->folder])->assertSuccessful();
+        $this->maps(['tables' => [$this->itemsMap([['name' => 'q', 'join' => 'list_id', 'filter' => [['field' => 'list_id.name', 'value' => 'x']]]], 'fixt_lists')]]);
+
+        $this->artisan('app:install', ['path' => $this->folder])->assertSuccessful();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $queries
+     */
+    #[DataProvider('invalidJoins')]
+    public function test_a_query_with_an_invalid_join_is_refused_before_anything_is_written(array $queries, string $message, ?string $exists = null): void
+    {
+        $this->maps(['tables' => [$this->listsMap(), $this->itemsMap($queries, $exists ?? 'fixt_lists_map')]]);
+
+        $this->artisan('app:install', ['path' => $this->folder])
+            ->expectsOutputToContain($message)
+            ->assertFailed();
+
+        $this->assertFalse(Schema::hasTable('fixt_lists'));
+        $this->assertSame(0, MapTable::query()->where('name', 'fixt_items_map')->count());
+    }
+
+    /** @return array<string, array{0: list<array<string, mixed>>, 1: string, 2?: string}> */
+    public static function invalidJoins(): array
+    {
+        return [
+            'target that is not mapped' => [[['name' => 'q', 'join' => 'list_id']], 'does not reference a mapped table', 'nobody'],
+            'filter on a column the joined table does not have' => [[['name' => 'q', 'join' => 'list_id', 'filter' => [['field' => 'list_id.nope', 'value' => 1]]]], '"nope" is not a readable field'],
+            'filter on a password of the joined table' => [[['name' => 'q', 'join' => 'list_id', 'filter' => [['field' => 'list_id.secret', 'value' => 1]]]], '"secret" is not a readable field'],
+            'sort on a column that is not sortable' => [[['name' => 'q', 'join' => 'list_id', 'sort' => 'list_id.name']], '"name" is not a sortable field'],
+            'sort on a column the joined table does not have' => [[['name' => 'q', 'join' => 'list_id', 'sort' => '-list_id.nope']], '"nope" is not a readable field'],
+        ];
+    }
+
     private function migration(string $file, string $table): void
     {
         File::put(
@@ -239,7 +285,25 @@ class AppInstallCommandTest extends TestCase
             'fields' => [
                 ['name' => 'id', 'type' => 'number', 'primary' => true],
                 ['name' => 'name', 'type' => 'string', 'validations' => [['rule' => 'max', 'value' => 100]]],
+                ['name' => 'secret', 'type' => 'password'],
             ],
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $queries
+     * @return array<string, mixed>
+     */
+    private function itemsMap(array $queries, string $exists = 'fixt_lists_map'): array
+    {
+        return [
+            'name' => 'fixt_items_map',
+            'sql_name' => 'fixt_items',
+            'fields' => [
+                ['name' => 'id', 'type' => 'number', 'primary' => true],
+                ['name' => 'list_id', 'type' => 'number', 'validations' => [['rule' => 'exists', 'value' => $exists]]],
+            ],
+            'queries' => $queries,
         ];
     }
 
@@ -248,7 +312,7 @@ class AppInstallCommandTest extends TestCase
         foreach (['fixt_lists', 'fixt_items', 'fixt_schema_migrations'] as $table) {
             Schema::dropIfExists($table);
         }
-        foreach (MapTable::query()->where('name', 'fixt_lists_map')->get() as $table) {
+        foreach (MapTable::query()->whereIn('name', ['fixt_lists_map', 'fixt_items_map'])->get() as $table) {
             MapVersion::query()->where('subject_type', 'table')->where('subject_id', $table->map_table_id)->delete();
             $table->fields()->get()->each(fn (MapField $field) => $field->delete());
             $table->delete();
