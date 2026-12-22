@@ -61,6 +61,10 @@ return [
             'targets' => ['list_item_id', 'message_id'],
             'members' => ['table' => 'list_members', 'members_key' => 'list_id', 'members_user' => 'membership_id'],
         ]],
+        // Sweegly's pantry (Pane#305): each member reads and writes only their own settings and sections.
+        // The owner column is membership_id, set by Pane on create and never reassigned by a client.
+        'pantry_settings' => ['owner' => ['key' => 'membership_id']],
+        'pantry_sections' => ['owner' => ['key' => 'membership_id']],
         'member_blocks' => ['owner' => [
             'key' => 'blocker_membership_id',
             'member_of' => [
