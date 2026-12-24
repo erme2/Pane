@@ -16,10 +16,13 @@
  |  - `reports` (Pane#245): everyone files a report for a list they belong to, only administrators
  |    read it and change its status (reporter, list, status, targets, members).
  |
- | Two options extend the rules above (Pane#245): an `owner` rule may carry `member_of` (the new row
- | names a list the user belongs to, and optionally `other`, another member), and a `members` rule may
- | carry `hide_blocked` (author, table, list, blocker, blocked): a read leaves out the rows written by
- | a member the user blocked in that list.
+ | Options extend the rules above. An `owner` rule may carry `member_of` (Pane#245: the new row names a
+ | list the user belongs to, and optionally `other`, another member), and a `members` rule may carry
+ | `hide_blocked` (author, table, list, blocker, blocked): a read leaves out the rows written by a member
+ | the user blocked in that list. An `owner` rule may also carry `stamp` (Pane#305, true or false,
+ | default false): Pane sets the owner column of a new row from the session, whatever the client sent.
+ | `member_of` does the same. Without either, a create must send the user's own uuid in the owner column.
+ | An update never changes the owner.
  */
 return [
     'tables' => [
@@ -62,9 +65,10 @@ return [
             'members' => ['table' => 'list_members', 'members_key' => 'list_id', 'members_user' => 'membership_id'],
         ]],
         // Sweegly's pantry (Pane#305): each member reads and writes only their own settings and sections.
-        // The owner column is membership_id, set by Pane on create and never reassigned by a client.
-        'pantry_settings' => ['owner' => ['key' => 'membership_id']],
-        'pantry_sections' => ['owner' => ['key' => 'membership_id']],
+        // The owner column is membership_id: `stamp` makes Pane set it from the session on create, and an
+        // update that gives a row to another member is refused.
+        'pantry_settings' => ['owner' => ['key' => 'membership_id', 'stamp' => true]],
+        'pantry_sections' => ['owner' => ['key' => 'membership_id', 'stamp' => true]],
         'member_blocks' => ['owner' => [
             'key' => 'blocker_membership_id',
             'member_of' => [

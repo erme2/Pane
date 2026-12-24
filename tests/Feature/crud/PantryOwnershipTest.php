@@ -112,18 +112,80 @@ class PantryOwnershipTest extends TestCase
         $this->assertSame('Fridge', DB::table('pt_pantry_sections')->where('id', $mine)->value('name'));
     }
 
-    public function test_a_member_cannot_write_a_row_for_another_member_or_reassign_one(): void
+    public function test_pane_sets_the_owner_from_the_session_when_a_create_leaves_it_out(): void
     {
-        $mine = $this->sectionFor($this->alice, 'Fridge');
         $this->actingAs($this->alice);
 
-        $this->withCsrfToken()->postJson('/crud/pantry_sections', ['membership_id' => $this->bob->uuid, 'name' => 'x', 'position' => 0])->assertForbidden();
-        $this->withCsrfToken()->postJson('/crud/pantry_settings', ['membership_id' => $this->bob->uuid, 'enabled' => true])->assertForbidden();
-        $this->withCsrfToken()->putJson("/crud/pantry_sections/$mine", ['membership_id' => $this->bob->uuid, 'name' => 'Fridge', 'position' => 0])->assertForbidden();
+        $this->withCsrfToken()->postJson('/crud/pantry_settings', ['enabled' => true])->assertStatus(Response::HTTP_CREATED);
+        $this->withCsrfToken()->postJson('/crud/pantry_sections', ['name' => 'Larder', 'position' => 4])->assertStatus(Response::HTTP_CREATED);
 
-        $this->assertSame(1, DB::table('pt_pantry_sections')->count());
-        $this->assertSame(0, DB::table('pt_pantry_settings')->count());
+        $this->assertSame([$this->alice->uuid], DB::table('pt_pantry_settings')->pluck('membership_id')->all());
+        $this->assertSame([$this->alice->uuid], DB::table('pt_pantry_sections')->pluck('membership_id')->all());
+        $this->getJson('/crud/pantry_sections')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Larder');
+
+        $this->actingAs($this->bob);
+        $this->getJson('/crud/pantry_sections')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/crud/pantry_settings')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_a_create_that_names_another_member_is_stored_as_the_signed_in_members(): void
+    {
+        $this->actingAs($this->alice);
+
+        $this->withCsrfToken()->postJson('/crud/pantry_sections', ['membership_id' => $this->bob->uuid, 'name' => 'x', 'position' => 0])
+            ->assertStatus(Response::HTTP_CREATED);
+        $this->withCsrfToken()->postJson('/crud/pantry_settings', ['membership_id' => $this->bob->uuid, 'enabled' => true])
+            ->assertStatus(Response::HTTP_CREATED);
+
+        $this->assertSame(0, DB::table('pt_pantry_sections')->where('membership_id', $this->bob->uuid)->count());
+        $this->assertSame(0, DB::table('pt_pantry_settings')->where('membership_id', $this->bob->uuid)->count());
+        $this->assertSame(1, DB::table('pt_pantry_sections')->where('membership_id', $this->alice->uuid)->count());
+        $this->assertSame(1, DB::table('pt_pantry_settings')->where('membership_id', $this->alice->uuid)->count());
+    }
+
+    public function test_a_member_cannot_reassign_a_row_and_their_own_update_keeps_the_owner(): void
+    {
+        $mine = $this->sectionFor($this->alice, 'Fridge');
+        $settings = DB::table('pt_pantry_settings')->insertGetId(['membership_id' => $this->alice->uuid, 'enabled' => true]);
+        $this->actingAs($this->alice);
+
+        $this->withCsrfToken()->putJson("/crud/pantry_sections/$mine", ['membership_id' => $this->bob->uuid, 'name' => 'Fridge', 'position' => 0])->assertForbidden();
+        $this->withCsrfToken()->putJson("/crud/pantry_settings/$settings", ['membership_id' => $this->bob->uuid, 'enabled' => false])->assertForbidden();
         $this->assertSame($this->alice->uuid, DB::table('pt_pantry_sections')->where('id', $mine)->value('membership_id'));
+        $this->assertSame($this->alice->uuid, DB::table('pt_pantry_settings')->where('id', $settings)->value('membership_id'));
+        $this->assertSame(true, (bool) DB::table('pt_pantry_settings')->where('id', $settings)->value('enabled'));
+
+        // An update is a full row (as for every CRUD table): with Alice's own uuid it changes the row and keeps it hers.
+        $this->withCsrfToken()->putJson("/crud/pantry_sections/$mine", ['membership_id' => $this->alice->uuid, 'name' => 'Cold', 'position' => 3])->assertOk();
+        $this->withCsrfToken()->putJson("/crud/pantry_settings/$settings", ['membership_id' => $this->alice->uuid, 'enabled' => false])->assertOk();
+        $this->assertSame(['Cold', $this->alice->uuid], array_values((array) DB::table('pt_pantry_sections')->where('id', $mine)->first(['name', 'membership_id'])));
+        $this->assertSame(false, (bool) DB::table('pt_pantry_settings')->where('id', $settings)->value('enabled'));
+        $this->assertSame($this->alice->uuid, DB::table('pt_pantry_settings')->where('id', $settings)->value('membership_id'));
+    }
+
+    public function test_an_owner_rule_without_stamp_still_needs_the_owner_on_create(): void
+    {
+        $this->pantryItemsTable(['key' => 'membership_id'], function (): void {
+            $this->actingAs($this->alice);
+
+            // Not stamped, so the owner is missing: the field is required.
+            $this->withCsrfToken()->postJson('/crud/pantry_items', ['name' => 'Rice'])
+                ->assertStatus(Response::HTTP_BAD_REQUEST)->assertJsonPath('data.errors.0.field_name', 'membership_id');
+            $this->withCsrfToken()->postJson('/crud/pantry_items', ['membership_id' => $this->bob->uuid, 'name' => 'Rice'])->assertForbidden();
+            $this->assertSame(0, DB::table('pt_pantry_items')->count());
+            $this->withCsrfToken()->postJson('/crud/pantry_items', ['membership_id' => $this->alice->uuid, 'name' => 'Rice'])->assertStatus(Response::HTTP_CREATED);
+        });
+    }
+
+    public function test_a_stamp_that_is_not_true_or_false_fails_closed(): void
+    {
+        $this->pantryItemsTable(['key' => 'membership_id', 'stamp' => 'yes'], function (): void {
+            $this->actingAs($this->alice);
+
+            $this->getJson('/crud/pantry_items')->assertStatus(Response::HTTP_INTERNAL_SERVER_ERROR);
+            $this->withCsrfToken()->postJson('/crud/pantry_items', ['name' => 'Rice'])->assertStatus(Response::HTTP_INTERNAL_SERVER_ERROR);
+            $this->assertSame(0, DB::table('pt_pantry_items')->count());
+        });
     }
 
     public function test_the_default_deny_still_applies_to_a_pantry_table_without_a_rule(): void
@@ -144,6 +206,34 @@ class PantryOwnershipTest extends TestCase
             $this->actingAs($this->alice);
 
             $this->getJson('/crud/pantry_items')->assertForbidden();
+        } finally {
+            Schema::dropIfExists('pt_pantry_items');
+        }
+    }
+
+    /**
+     * A throwaway owner-rule table, for the rules without `stamp` and with a bad one.
+     *
+     * @param  array<string, mixed>  $owner
+     */
+    private function pantryItemsTable(array $owner, callable $test): void
+    {
+        Schema::create('pt_pantry_items', function ($table): void {
+            $table->increments('id');
+            $table->string('membership_id');
+            $table->string('name');
+        });
+        try {
+            app(MapStore::class)->saveTable('install', [
+                'name' => 'pantry_items', 'sql_name' => 'pt_pantry_items',
+                'fields' => [
+                    ['name' => 'id', 'type' => 'number', 'primary' => true],
+                    ['name' => 'membership_id', 'type' => 'string'],
+                    ['name' => 'name', 'type' => 'string'],
+                ],
+            ], 'test');
+            config(['pane_access.tables.pantry_items' => ['owner' => $owner]]);
+            $test();
         } finally {
             Schema::dropIfExists('pt_pantry_items');
         }
