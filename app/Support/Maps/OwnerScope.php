@@ -28,6 +28,8 @@ final class OwnerScope implements RowScope
          * @var array{list: string, table: string, key: string, user: string, other: string|null}|null
          */
         private readonly ?array $membership = null,
+        /** Set the owner column of a new row from the session (`stamp`, Pane#305), without the membership checks. */
+        private readonly bool $stamp = false,
     ) {}
 
     public function restrict(Builder $query, bool $write = false): Builder
@@ -44,15 +46,16 @@ final class OwnerScope implements RowScope
     }
 
     /**
-     * A new row on a table with the membership checks is Pane's to attribute: the owner column is set from the
-     * session and whatever the client sent for it is ignored (Pane#245).
+     * A new row on a table with the membership checks (Pane#245) or with `stamp` (Pane#305) is Pane's to attribute:
+     * the owner column is set from the session and whatever the client sent for it is ignored. Updates are not
+     * stamped: assertCanUpdate() still refuses a change of owner.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     public function withStamp(array $data): array
     {
-        if ($this->membership !== null) {
+        if ($this->membership !== null || $this->stamp) {
             $data[$this->keyField] = $this->userUuid;
         }
 

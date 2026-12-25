@@ -239,11 +239,15 @@ class AppMaps
         if ($key === null) {
             throw new SystemException("The owner rule of $subject cannot be used: its key is not in the maps", Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+        $stamp = $rule['stamp'] ?? false;
+        if (! is_bool($stamp)) {
+            throw new SystemException("The owner rule of $subject cannot be used: its stamp must be true or false", Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
         if (! filled($user->uuid)) {
             throw new SystemException('The signed-in user has no uuid', Response::HTTP_FORBIDDEN);
         }
 
-        return new OwnerScope($key->name, (string) $user->uuid, $this->ownerMembership($subject, $map, $rule['member_of'] ?? null));
+        return new OwnerScope($key->name, (string) $user->uuid, $this->ownerMembership($subject, $map, $rule['member_of'] ?? null), $stamp);
     }
 
     /**
