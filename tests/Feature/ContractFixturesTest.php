@@ -128,9 +128,16 @@ class ContractFixturesTest extends TestCase
         $this->configureLatte();
         $this->authenticateAsUser();
 
-        $response = $this->withV1ApplicationSession()
-            ->withHeader('Origin', 'https://latte.test')
-            ->deleteJson('/api/v1/session/devices/'.Str::uuid());
+        // Laravel bypasses CSRF verification in the testing environment.
+        $environment = $this->app->environment();
+        $this->app->instance('env', 'local');
+        try {
+            $response = $this->withV1ApplicationSession()
+                ->withHeader('Origin', 'https://latte.test')
+                ->deleteJson('/api/v1/session/devices/'.Str::uuid());
+        } finally {
+            $this->app->instance('env', $environment);
+        }
 
         $response->assertForbidden();
         ContractFixture::assertMatches('error-csrf-failed', $response->json());
