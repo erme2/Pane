@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 /**
  * Pantry ownership (Pane#305): the owner rule in config/pane_access.php for Sweegly's
- * pantry_settings and pantry_sections, with two distinct ordinary members on synthetic fixtures.
+ * pantry_settings, pantry_sections and pantry_items, with two distinct ordinary members on synthetic fixtures.
  */
 class PantryOwnershipTest extends TestCase
 {
@@ -188,16 +188,50 @@ class PantryOwnershipTest extends TestCase
         });
     }
 
+    public function test_members_manage_only_their_own_pantry_items(): void
+    {
+        $this->pantryItemsTable(null, function (): void {
+            $this->actingAs($this->alice);
+            $this->withCsrfToken()->postJson('/crud/pantry_items', ['name' => 'Rice'])->assertCreated();
+            $this->actingAs($this->bob);
+            $this->withCsrfToken()->postJson('/crud/pantry_items', ['name' => 'Oats', 'membership_id' => $this->alice->uuid])->assertCreated();
+
+            $items = DB::table('pt_pantry_items')->pluck('id', 'name');
+            foreach ([[$this->alice, 'Rice', $this->bob, 'Oats'], [$this->bob, 'Oats', $this->alice, 'Rice']] as [$member, $name, $other, $otherName]) {
+                $this->actingAs($member);
+                $mine = "/crud/pantry_items/{$items[$name]}";
+                $theirs = "/crud/pantry_items/{$items[$otherName]}";
+                $this->getJson('/crud/pantry_items')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', $name);
+                $this->getJson($mine)->assertOk()->assertJsonPath('data.0.membership_id', $member->uuid);
+                $this->getJson($theirs)->assertForbidden();
+                $this->withCsrfToken()->putJson($theirs, ['membership_id' => $member->uuid, 'name' => 'Taken'])->assertForbidden();
+                $this->withCsrfToken()->deleteJson($theirs)->assertForbidden();
+                $this->withCsrfToken()->putJson($mine, ['membership_id' => $other->uuid, 'name' => 'Given'])->assertForbidden();
+            }
+
+            foreach ([[$this->alice, 'Rice'], [$this->bob, 'Oats']] as [$member, $name]) {
+                $this->actingAs($member);
+                $url = "/crud/pantry_items/{$items[$name]}";
+                $row = ['id' => $items[$name], 'membership_id' => $member->uuid];
+                $this->assertDatabaseHas('pt_pantry_items', $row + ['name' => $name]);
+                $this->withCsrfToken()->putJson($url, ['membership_id' => $member->uuid, 'name' => 'Updated'])->assertOk();
+                $this->assertDatabaseHas('pt_pantry_items', $row + ['name' => 'Updated']);
+                $this->withCsrfToken()->deleteJson($url)->assertNoContent();
+                $this->assertDatabaseMissing('pt_pantry_items', ['id' => $items[$name]]);
+            }
+        });
+    }
+
     public function test_the_default_deny_still_applies_to_a_pantry_table_without_a_rule(): void
     {
-        Schema::create('pt_pantry_items', function ($table): void {
+        Schema::create('pt_pantry_unconfigured', function ($table): void {
             $table->increments('id');
             $table->string('membership_id');
         });
         try {
             $store = app(MapStore::class);
             $store->saveTable('install', [
-                'name' => 'pantry_items', 'sql_name' => 'pt_pantry_items',
+                'name' => 'pantry_unconfigured', 'sql_name' => 'pt_pantry_unconfigured',
                 'fields' => [
                     ['name' => 'id', 'type' => 'number', 'primary' => true],
                     ['name' => 'membership_id', 'type' => 'string'],
@@ -205,18 +239,18 @@ class PantryOwnershipTest extends TestCase
             ], 'test');
             $this->actingAs($this->alice);
 
-            $this->getJson('/crud/pantry_items')->assertForbidden();
+            $this->getJson('/crud/pantry_unconfigured')->assertForbidden();
         } finally {
-            Schema::dropIfExists('pt_pantry_items');
+            Schema::dropIfExists('pt_pantry_unconfigured');
         }
     }
 
     /**
-     * A throwaway owner-rule table, for the rules without `stamp` and with a bad one.
+     * A null override exercises the shipped rule.
      *
-     * @param  array<string, mixed>  $owner
+     * @param  array<string, mixed>|null  $owner
      */
-    private function pantryItemsTable(array $owner, callable $test): void
+    private function pantryItemsTable(?array $owner, callable $test): void
     {
         Schema::create('pt_pantry_items', function ($table): void {
             $table->increments('id');
@@ -232,7 +266,9 @@ class PantryOwnershipTest extends TestCase
                     ['name' => 'name', 'type' => 'string'],
                 ],
             ], 'test');
-            config(['pane_access.tables.pantry_items' => ['owner' => $owner]]);
+            if ($owner !== null) {
+                config(['pane_access.tables.pantry_items' => ['owner' => $owner]]);
+            }
             $test();
         } finally {
             Schema::dropIfExists('pt_pantry_items');

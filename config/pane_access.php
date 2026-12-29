@@ -64,11 +64,12 @@ return [
             'targets' => ['list_item_id', 'message_id'],
             'members' => ['table' => 'list_members', 'members_key' => 'list_id', 'members_user' => 'membership_id'],
         ]],
-        // Sweegly's pantry (Pane#305): each member reads and writes only their own settings and sections.
+        // Sweegly's pantry (Pane#305): each member reads and writes only their own settings, sections and items.
         // The owner column is membership_id: `stamp` makes Pane set it from the session on create, and an
         // update that gives a row to another member is refused.
         'pantry_settings' => ['owner' => ['key' => 'membership_id', 'stamp' => true]],
         'pantry_sections' => ['owner' => ['key' => 'membership_id', 'stamp' => true]],
+        'pantry_items' => ['owner' => ['key' => 'membership_id', 'stamp' => true]],
         'member_blocks' => ['owner' => [
             'key' => 'blocker_membership_id',
             'member_of' => [
